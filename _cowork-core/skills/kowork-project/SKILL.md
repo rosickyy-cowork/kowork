@@ -7,7 +7,7 @@ description: Làm việc trong dự án cowork (repo có .kowork/STATE.md) — m
 
 Luật: `~/.kowork/_cowork-core/RULES.md` (số = mục). Làm việc với user: ngữ cảnh của máy `~/.config/kowork/CONTEXT.md`.
 
-- **Mở phiên (§1):** `kowork update` · `user.name` = mình · `git status` sạch · `git pull --ff-only` · đọc STATE + 3 mục cuối LOG. Kiểm nhanh dự án: gõ `kowork` (= `kowork audit`).
+- **Mở phiên (§1):** `kowork update` · `user.name` = mình · `git status` sạch · `git pull --ff-only` · đọc STATE + 3 mục cuối LOG. Kiểm dự án (commit từ máy chưa cài kowork): gõ `kowork` (= `kowork check`); kiểm máy: `kowork doctor`.
 - **Mỗi việc (§2):** kiểm bằng lệnh thật → STATE nếu đổi → 1 mục cuối LOG (khối liền + dòng trống) → `git add -A` → `git status --short` → commit `[ME] <việc>` lên `main` → push ngay. Bị từ chối ⇒ `pull --rebase`; xung đột ⇒ `rebase --abort`, báo user.
 - **Khoá (§3):** chỉ việc nhiều phiên ("nhận" = thêm, "nhả" = xoá dòng `owner: <ME> · since: … · <việc>` dưới tiêu đề STATE). `owner:` người khác ⇒ chỉ đọc; của mình quá 1 ngày ⇒ hỏi user. Tiếp quản chỉ khi user bảo, ghi nguyên văn vào LOG.
 - **Nhánh (§5):** không nhánh trên remote; thử rủi ro ⇒ nhánh cục bộ, `git merge` về `main` rồi push.
@@ -40,7 +40,7 @@ Không dựng khung bằng tay. Nơi lưu khác mặc định của máy ⇒ URL
 
 - `git commit -am` **bỏ sót file mới** ⇒ luôn `git add -A` rồi đọc `git status --short`.
 - Đừng gộp nhiều bước git vào một lệnh shell dài: một mắt xích lỗi thì các bước sau vẫn chạy. Giữa các bước đọc `git status -sb` + `git log --oneline -1`.
-- Hook tắt **im lặng** khi `core.hooksPath` sai ⇒ `kowork check` để phát hiện.
+- Hook tắt **im lặng** khi `core.hooksPath` sai ⇒ `kowork doctor` để phát hiện.
 - **Ký commit:** commit tự ký bằng khoá máy — không làm gì thêm. `pre-push: TỪ CHỐI` / "kowork CẢNH BÁO — commit lạ" / commit bị chặn vì **cách ly** ⇒ dừng việc, `kowork audit`, báo user nguyên văn (mã · tác giả · lý do). Chỉ chạy `kowork audit --huy|--da-xem` khi **user đã quyết**. Không `--no-gpg-sign`, không tự thêm khoá mình vào `.kowork/allowed_signers`.
 - Commit trong clone của tác nhân khác (máy khác) ⇒ chữ ký là của máy đó, tên commit là mình ⇒ bị bắt **mạo tên**. Làm trong clone của chính mình.
 - `.gitattributes`: union **chỉ** cho `LOG.md`; STATE không gộp (phải xung đột thật khi hai bên cùng sửa).
@@ -72,7 +72,7 @@ User chốt ⇒ ghi ngay vào chính file đề xuất + tick TODO (tác nhân k
 
 - **Tiêu chí `grep '<chuỗi-lỗi>' .` phải rỗng**: đừng dán nguyên chuỗi lỗi vào LOG/STATE; viết tách token.
 - **Thay mốc thời gian bằng `s.replace('TS', ts)`** sẽ thay cả trong chữ khác (`AGENTS` → `AGEN<giờ>`) ⇒ dùng mốc `{{TS}}`, sau đó grep `{{`.
-- **Dự án còn `.cowork/`** (khuôn cũ) ⇒ `kowork check` báo LỖI; chuyển = chỉ đổi khung, không đổi nội dung riêng.
+- **Dự án còn `.cowork/`** (khuôn cũ) ⇒ `kowork doctor` báo LỖI; chuyển = chỉ đổi khung, không đổi nội dung riêng.
 - **Tài liệu/skill nhắc `~/projects/_cowork-core`, `QUY-TRINH.md`, `tao-du-an.sh`, claim/release, `NHAT-KY`** ⇒ viết cho luật cũ (trước 13/12/2026), đừng chạy theo.
 - **Sinh markdown bằng heredoc/script: đừng thoát backtick (`\``) trong chuỗi** — nó vào file nguyên dấu chéo ngược. Dùng backtick trần, xong kiểm `grep -c '\\`' <file>` = 0.
 - **Một mục ❌ trong script kiểm chưa chắc là máy hỏng**: kỳ vọng trong script có thể đã cũ (thứ bị bỏ có chủ đích). Trước khi sửa máy, tìm dấu vết quyết định (log, `git log` của script, FACTS); đổi kỳ vọng là việc user duyệt — không tự hạ ngưỡng cho test xanh.

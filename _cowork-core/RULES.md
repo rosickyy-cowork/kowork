@@ -4,7 +4,7 @@ Dự án cowork = repo git có `.kowork/` (AGENTS · STATE · FACTS · TODO · L
 `ME` = `git config user.name` = `<tác-nhân>@<máy>`, đặt trong từng repo (`kowork install` đặt). Làm việc với user (bí mật, xoá, việc phải hỏi): theo ngữ cảnh của máy `~/.config/kowork/CONTEXT.md`.
 
 ## Thay đổi gần đây
-- 2026-12-13 — **`kowork check [<dự-án>]`**: có đường dẫn, hoặc đứng trong dự án ⇒ kiểm máy **và** dự án đó (= `kowork audit <dự-án>`: thiết lập, chữ ký mọi commit, cách ly). `kowork update` lúc mở phiên vì vậy kiểm luôn dự án đang làm.
+- 2026-12-13 — **tách `check` / `doctor`**: `kowork check [<dự-án>]` (hoặc `kowork` trong dự án) chỉ kiểm **dự án**: không phải kowork ⇒ báo; có ⇒ commit nào không đến từ máy đã cài kowork (cả commit trên máy chủ). Kiểm **máy** (bản cũ của `check`) ⇒ `kowork doctor`. `kowork update` chạy `doctor`, đứng trong dự án thì chạy thêm `check`.
 - 2026-12-13 — **ký commit**: mỗi máy một khoá ký (`~/.config/kowork/signing_key`, `install` tạo), mọi commit trong dự án tự ký. Danh sách khoá hợp lệ `.kowork/allowed_signers` (chủ dự án: `kowork signers init|add|remove`). Kiểm: `pre-push` **chặn** commit không ký hợp lệ; `post-merge`/`post-rewrite` **cảnh báo + cách ly** (commit mới bị chặn tới khi user xử lý); `kowork` (không tham số, trong dự án) = `kowork audit` kiểm cả lịch sử; repo trên GitHub ⇒ workflow mở Issue. User xử lý: `kowork audit --huy <mã>` (revert) / `--da-xem <mã> "<lý do>"`.
 - 2026-12-13 — **hook cảnh báo khi pull**: `post-merge` + `post-rewrite` quét commit vừa kéo về (bí mật, commit không dạng `[tác-nhân@máy]` = người push có thể chưa cài kowork) ⇒ CẢNH BÁO, báo user ngay. Bộ quét dùng chung `hooks/kowork-scan.sh`.
 - 2026-12-13 — **`kowork config`**: xem thiết lập + ngữ cảnh (không tham số), hoặc đổi (`--context`, `--git-url`…) sau khi cài; `install` chỉ còn cho lần cài đầu / sửa máy.
@@ -38,7 +38,7 @@ Việc kéo dài nhiều phiên ⇒ commit đầu thêm dòng ngay dưới tiêu
 Không nhánh `work/…`, không `merge --no-ff`, không commit claim/release — lịch sử git là lịch sử. Thử việc rủi ro ⇒ nhánh **cục bộ**, không push; xong `git merge` về `main` rồi push.
 
 ## 6. Hook
-`core.hooksPath` của từng repo cowork = `~/.kowork/_cowork-core/hooks` (`kowork install`/`new` đặt). Trỏ sai ⇒ git **không báo**, hook tắt im lặng ⇒ máy mới / nghi hook tắt ⇒ `kowork check`; đổi chỗ kowork ⇒ `kowork install` lại.
+`core.hooksPath` của từng repo cowork = `~/.kowork/_cowork-core/hooks` (`kowork install`/`new` đặt). Trỏ sai ⇒ git **không báo**, hook tắt im lặng ⇒ máy mới / nghi hook tắt ⇒ `kowork doctor`; đổi chỗ kowork ⇒ `kowork install` lại.
 Hook: `pre-commit` (bí mật · repo cách ly · chưa đặt ký) · `pre-push` (chữ ký) · `post-merge`/`post-rewrite` (commit vừa kéo về: bí mật + chữ ký ⇒ cảnh báo + cách ly).
 **Ký commit:** commit hợp lệ = ký bằng khoá có trong `.kowork/allowed_signers` *đáng tin* (bản do commit hợp lệ ghi) **và** tên ký = tên commit. Commit trước mốc bật ký không kiểm. Commit lạ đã vào lịch sử ⇒ không xoá được: user chọn huỷ (`git revert`) hoặc chấp nhận, ghi ở `.kowork/da-xem`; có bí mật ⇒ đổi bí mật trước.
 

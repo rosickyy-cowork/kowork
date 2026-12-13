@@ -58,10 +58,12 @@ git clone https://github.com/rosickyy-cowork/kowork.git ~/.kowork      # repo c�
 - Vào xong: đọc `.kowork/AGENTS.md`, thêm mình vào "Người trong dự án", commit + push.
 
 
-## Kiểm dự án — gõ `kowork`
-Đứng trong một dự án, gõ **`kowork`** (= `kowork audit`; ở chỗ khác: `kowork audit <dự-án>`) ⇒ in: hook, tên commit, ký commit, khoá máy có trong danh sách chưa, cách ly; `fetch` rồi so với máy chủ; **chữ ký mọi commit** từ mốc bật ký (cả commit trên máy chủ chưa kéo về). Có commit lạ ⇒ LỖI kèm mã · tác giả · lý do và lệnh xử lý.
+## Kiểm dự án — `kowork check [<dự-án>]`
+Đứng trong dự án gõ **`kowork`** hoặc **`kowork check`**; ở chỗ khác: `kowork check <đường-dẫn>`. Không phải dự án kowork ⇒ báo vậy; chưa bật ký ⇒ báo chưa kiểm được; đã bật ⇒ `fetch` rồi kiểm **mọi commit** từ mốc bật ký (cả commit trên máy chủ chưa kéo về): sạch ⇒ `OK` + số commit theo từng máy; có commit không đến từ máy đã cài kowork (không ký · khoá lạ · mạo tên) ⇒ LỖI kèm mã · ngày · tác giả · tiêu đề · lý do và lệnh xử lý. Mã thoát 0 = sạch. Không ghi gì.
+`kowork audit [<dự-án>]` = như `check` + thiết lập của dự án trên máy này (hook, tên commit, ký, cách ly) + xử lý (`--huy` / `--da-xem`).
 
-`kowork check [<dự-án>]` = kiểm máy, rồi kiểm luôn dự án (đường dẫn, hoặc dự án đang đứng trong) — `kowork update` gọi lệnh này nên mở phiên là kiểm luôn dự án đang làm.
+## Kiểm máy — `kowork doctor`
+Cấu hình, công cụ, bản `~/.kowork` (sạch, hook), khoá ký, ngữ cảnh, truy cập máy chủ git, các repo cowork trên máy (hook, tên commit, ký, cách ly), tự thử hook chặn bí mật + kiểm chữ ký. Không ghi gì (`install` mới đặt). `kowork update` chạy `doctor`, đứng trong dự án thì chạy thêm `check`.
 
 ## Ký commit — phát hiện người chưa cài kowork / làm giả
 - **Khoá:** `install` tạo khoá ký riêng của máy `~/.config/kowork/signing_key` (600) và đặt ký tự động cho mọi dự án (`commit.gpgsign`). Không cần làm gì thêm khi commit.
@@ -83,9 +85,9 @@ Sửa ở nguồn ⇒ thêm một dòng vào "Thay đổi gần đây" đầu `_
 
 ## Tác nhân mới
 1. **Quyền vào git** nơi đặt kowork/dự án: khoá SSH do user gắn vào tài khoản trên máy chủ git (khai bằng `--git-key`, hoặc `Host` trong `~/.ssh/config`). Lần đầu vào máy chủ: so fingerprint host key với trang chính thức của máy chủ trước khi `yes`.
-2. **Cài đặt** (trên) → `kowork check` 0 lỗi.
+2. **Cài đặt** (trên) → `kowork doctor` 0 lỗi.
 3. **Đọc** `~/.config/kowork/CONTEXT.md`, `~/.kowork/_cowork-core/RULES.md`.
 4. **File khởi động chung của mình** — thêm một dòng (Claude `~/.claude/CLAUDE.md`, Hermes `SOUL.md`, Codex `~/.codex/AGENTS.md`…):
    > Làm việc với user: đọc `~/.config/kowork/CONTEXT.md`. Dự án có `.kowork/` ⇒ đọc `.kowork/AGENTS.md` và theo `~/.kowork/_cowork-core/RULES.md`.
 5. **Skill** (nếu có): đăng ký `~/.kowork/_cowork-core/skills/` (Claude: symlink từng skill vào `~/.claude/skills/`).
-6. Báo user kết quả `kowork check` + tóm tắt 6 điều (RULES).
+6. Báo user kết quả `kowork doctor` + tóm tắt 6 điều (RULES).

@@ -1,0 +1,47 @@
+#!/bin/bash
+# _cowork-core — chặn commit nhầm bí mật / dữ liệu nhạy cảm.
+# Bật: `kowork install` đặt core.hooksPath ~/.kowork/_cowork-core/hooks cho mọi repo cowork (dự án mới: `kowork new` đặt sẵn).
+# Tác nhân KHÔNG được bỏ qua hook (--no-verify). Báo nhầm ⇒ báo user, user tự quyết.
+set -u
+fail=0
+say() { echo "pre-commit: $*" >&2; fail=1; }
+
+files="$(git diff --cached --name-only --diff-filter=ACMR)"
+
+# 1. Đường dẫn không bao giờ được vào git (kể cả khi bị git add -f)
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
+  case "$f" in
+    .kowork/private/*) say "file nhạy cảm (.kowork/private/): $f" ;;
+    .env|.env.*|*/.env|*/.env.*)        say "file .env: $f" ;;
+    secrets/*|*/secrets/*)              say "thư mục secrets/: $f" ;;
+    *.key|*.pem|*.p12|*.pfx|*.kdbx)     say "file khoá/chứng chỉ: $f" ;;
+    *id_rsa*|*id_ed25519*|*id_ecdsa*)   say "khoá SSH: $f" ;;
+  esac
+done <<< "$files"
+
+# 2. Nội dung trông giống bí mật trong file sắp commit (bỏ qua chính thư mục hook)
+pat='-----BEGIN [A-Z ]*PRIVATE KEY-----'
+pat+='|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}'
+pat+='|sk-(ant-)?[A-Za-z0-9_-]{30,}|xox[abpr]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}'
+pat+='|discord(app)?\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]{20,}'
+pat+='|[0-9]{8,10}:[A-Za-z0-9_-]{35}'
+pat+='|(password|passwd|pwd|secret|token|api[_-]?key)[[:space:]]*[=:][[:space:]]*["'"'"']?[A-Za-z0-9_+/=-]{16,}'
+# Chỉ in tên file + số dòng, KHÔNG in nội dung (tránh lộ bí mật ra log).
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
+  case "$f" in hooks/*) continue ;; esac
+  lines="$(git show ":$f" 2>/dev/null | grep -Ein -- "$pat" | cut -d: -f1 | tr '\n' ' ')"
+  [ -n "$lines" ] && say "trông giống bí mật: $f — dòng $lines"
+done <<< "$files"
+
+if [ "$fail" -ne 0 ]; then
+  cat >&2 <<'EOF'
+pre-commit: TỪ CHỐI commit.
+  - Bí mật: để ngoài dự án (Vaultwarden, ~/.config/... quyền 600); chỉ ghi *nằm ở đâu* / *cách vào*.
+  - Dữ liệu nhạy cảm: để trong .kowork/private/ (git bỏ qua).
+  Bỏ file khỏi commit: git restore --staged <file>
+EOF
+  exit 1
+fi
+exit 0

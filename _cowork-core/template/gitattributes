@@ -1,0 +1,3 @@
+# LOG chỉ thêm cuối ⇒ hai bên cùng thêm thì git tự gộp, giữ cả hai (RULES §2).
+# KHÔNG đặt cho STATE.md: hai bên cùng sửa STATE phải xung đột thật.
+.kowork/LOG.md merge=union

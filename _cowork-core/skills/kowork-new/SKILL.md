@@ -1,0 +1,15 @@
+---
+name: kowork-new
+description: Tạo dự án mới theo khuôn cowork (kowork). Dùng khi user bảo "tạo/khởi tạo dự án <tên>", "dự án mới".
+---
+
+# Tạo dự án cowork
+
+Luôn dùng lệnh, không dựng khung bằng tay:
+```bash
+DE_BAI="<lời user nguyên văn>" ~/.kowork/kowork new <tên> "<mô tả một dòng>" [local|<url-git-đầy-đủ>]
+```
+- Tên commit, thư mục dự án, nơi đặt mặc định lấy từ `~/.config/kowork/config`. Báo "Chưa khai báo tên tác nhân" / "chưa trỏ tới core" ⇒ `kowork install --agent <tác-nhân>@<máy>` (hỏi user nếu không chắc tên).
+- Nơi lưu: bỏ trống ⇒ nơi lưu mặc định của máy (`KOWORK_GIT_URL`); user nói nơi khác ⇒ URL git đầy đủ (repo rỗng, private); "cục bộ/không remote" ⇒ **local**. Không rõ ⇒ hỏi user.
+- Lệnh tạo `<thư mục dự án>/<tên>`, commit khởi tạo, push. Lỗi token / push ⇒ đưa nguyên văn cho user.
+- Xong: kiểm `git -C <thư mục dự án>/<tên> ls-remote origin` (nếu có remote) → điền Đề bài (AGENTS), Bước tiếp theo (STATE) → commit + push (RULES §2).

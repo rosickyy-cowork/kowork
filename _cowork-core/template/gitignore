@@ -1,0 +1,14 @@
+# bí mật — không bao giờ vào git (để ngoài dự án; chỉ ghi *nằm ở đâu*)
+.env
+.env.*
+secrets/
+*.key
+*.pem
+# môi trường riêng từng máy
+.venv/
+node_modules/
+__pycache__/
+.claude/settings.local.json
+# dữ liệu nhạy cảm + file lớn của dự án
+.kowork/private/
+.kowork/out/large/

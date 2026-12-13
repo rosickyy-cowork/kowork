@@ -1,0 +1,106 @@
+# kowork-config.sh — cấu hình máy cho kowork (đọc bởi lệnh `kowork`). Không chứa giá trị riêng của ai.
+# File: ${KOWORK_CONFIG_FILE:-~/.config/kowork/config}, dạng KHOA=giá-trị (đọc từng dòng, KHÔNG source).
+# Ưu tiên: tham số dòng lệnh > biến môi trường > file > mặc định.
+#   KOWORK_AGENT          <tác-nhân>@<máy> — tên commit (bắt buộc)
+#   KOWORK_EMAIL          email commit                      — mặc định <KOWORK_AGENT>.local
+#   KOWORK_PROJECTS       thư mục chứa dự án                — mặc định ~/projects
+#   KOWORK_CONTEXT        file ngữ cảnh riêng của user      — mặc định trống
+#   KOWORK_GIT_URL        tiền tố nơi lưu dự án mới, hoặc "local". Vd: git@github.com:org · git@gitlab.com:nhom
+#                         · ssh://git@host:2222/org · file:///srv/git   (dự án x ⇒ <tiền-tố>/x.git) — mặc định trống
+#   KOWORK_GIT_HOST       tên Host trong ~/.ssh/config dùng THAY máy chủ của KOWORK_GIT_URL (vd github-bot) — chỉ dùng
+#                         khi máy này có Host đó; không có ⇒ dùng máy chủ trong URL (+ KOWORK_GIT_KEY) — mặc định trống
+#   KOWORK_GIT_USER       tài khoản mong đợi khi ssh vào máy chủ git (lời chào); "*" = ai cũng được — mặc định trống
+#   KOWORK_GIT_KEY        khoá SSH riêng ⇒ đặt core.sshCommand, không cần ~/.ssh/config — mặc định trống (khoá mặc định của ssh)
+#   KOWORK_GIT_TOKEN_FILE file token để tự tạo repo (hiện hỗ trợ máy chủ GitHub) — mặc định trống
+KOWORK_KEYS="KOWORK_AGENT KOWORK_EMAIL KOWORK_PROJECTS KOWORK_CONTEXT KOWORK_GIT_URL KOWORK_GIT_HOST KOWORK_GIT_USER KOWORK_GIT_KEY KOWORK_GIT_TOKEN_FILE"
+KOWORK_CONFIG_FILE="${KOWORK_CONFIG_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/kowork/config}"
+KOWORK_HOME="${KOWORK_HOME:-$HOME/.kowork}"      # chỗ cài CỐ ĐỊNH; dự án + hook trỏ vào $KOWORK_HOME/_cowork-core
+
+cowork_load_config() {
+  local k v n src="$KOWORK_CONFIG_FILE" line
+  local -A raw=()
+  declare -gA KOWORK_SRC=()
+  for k in $KOWORK_KEYS; do [ -n "${!k:-}" ] && KOWORK_SRC[$k]="môi trường"; done
+  if [ -r "$src" ]; then
+    while IFS= read -r line; do
+      [[ "$line" =~ ^KOWORK_([A-Z_]+)=(.*)$ ]] || continue
+      v="${BASH_REMATCH[2]}"; v="${v%\"}"; v="${v#\"}"; v="${v/#\~/$HOME}"; raw[${BASH_REMATCH[1]}]="$v"
+    done < "$src"
+  fi
+  for k in $KOWORK_KEYS; do
+    [ -n "${!k:-}" ] && continue; n="${k#KOWORK_}"
+    [ -n "${raw[$n]:-}" ] && { printf -v "$k" '%s' "${raw[$n]}"; KOWORK_SRC[$k]=file; }
+  done
+  [ -n "${KOWORK_PROJECTS:-}" ] || { KOWORK_PROJECTS="$HOME/projects"; KOWORK_SRC[KOWORK_PROJECTS]="mặc định"; }
+  if [ -n "${KOWORK_AGENT:-}" ] && [ -z "${KOWORK_EMAIL:-}" ]; then KOWORK_EMAIL="$KOWORK_AGENT.local"; KOWORK_SRC[KOWORK_EMAIL]="mặc định"; fi
+  for k in KOWORK_CONTEXT KOWORK_GIT_URL KOWORK_GIT_HOST KOWORK_GIT_USER KOWORK_GIT_KEY KOWORK_GIT_TOKEN_FILE; do printf -v "$k" '%s' "${!k:-}"; done
+  KOWORK_PROJECTS="${KOWORK_PROJECTS%/}"; KOWORK_GIT_URL="${KOWORK_GIT_URL%/}"
+}
+
+# Kiểm giá trị; in lỗi, trả 1 nếu sai.
+cowork_validate() {
+  local e=0
+  if [ -z "${KOWORK_AGENT:-}" ]; then echo "Chưa khai báo tên tác nhân: chạy kowork install --agent <tác-nhân>@<máy>"; e=1
+  elif ! [[ "$KOWORK_AGENT" =~ ^[a-z0-9-]+@[a-z0-9-]+$ ]]; then echo "KOWORK_AGENT sai dạng: $KOWORK_AGENT (cần <tác-nhân>@<máy>, chữ thường)"; e=1; fi
+  case "$KOWORK_GIT_URL" in ""|local|*://*|*@*:*|/*) ;; *) echo "KOWORK_GIT_URL sai: $KOWORK_GIT_URL (vd git@gitlab.com:nhom · ssh://git@host:2222/org · local)"; e=1 ;; esac
+  return $e
+}
+
+# Nội dung file cấu hình từ giá trị đang dùng (bỏ khoá trống và email mặc định; $HOME ⇒ ~).
+cowork_config_text() {
+  local k v
+  printf '# kowork — cấu hình máy này (kowork install ghi). Không chứa bí mật.\n'
+  for k in $KOWORK_KEYS; do
+    [ $k = KOWORK_EMAIL ] && [ "$KOWORK_EMAIL" = "$KOWORK_AGENT.local" ] && continue
+    v="${!k}"; [ -z "$v" ] && continue
+    [[ "$v" == "$HOME"* ]] && v="~${v#"$HOME"}"; printf '%s=%s\n' "$k" "$v"
+  done
+}
+
+# ---------- git/ssh dùng chung ----------
+# URL git ⇒ "<user@host> <port>" nếu là ssh (scp-like hoặc ssh://); trống nếu file://, đường dẫn, https…
+git_ssh_target() {
+  local u="$1"
+  if [[ "$u" =~ ^ssh://([^@/]+@)?([^:/]+)(:([0-9]+))?/ ]]; then echo "${BASH_REMATCH[1]}${BASH_REMATCH[2]} ${BASH_REMATCH[4]:-22}"
+  elif [[ "$u" =~ ^([^@/:]+@)?([^:/]+):[^/] ]] && [[ "$u" != *://* ]]; then echo "${BASH_REMATCH[1]}${BASH_REMATCH[2]} 22"; fi
+}
+# Phần đường dẫn của URL (sau host): git@h:org/x.git ⇒ org/x.git
+git_url_path() {
+  local u="$1"
+  if [[ "$u" =~ ^ssh://[^/]+/(.*)$ ]]; then echo "${BASH_REMATCH[1]}"
+  elif [[ "$u" != *://* ]] && [[ "$u" =~ ^([^@/:]+@)?[^:/]+:(.*)$ ]]; then echo "${BASH_REMATCH[-1]}"; fi
+}
+# Tên máy thật sau ~/.ssh/config (alias ⇒ HostName); "host" ở dạng user@host.
+git_real_host() { ssh -G "${1#*@}" 2>/dev/null | awk '/^hostname /{print $2; exit}'; }
+# Tài khoản trong lời chào ssh -T của máy chủ git (GitHub · GitLab · Gitea/Forgejo); trống nếu không nhận ra.
+git_greeting_user() {
+  sed -nE 's/^Hi there, ([^!]+)!.*/\1/p; s/^Welcome to GitLab, @([^!]+)!.*/\1/p; s/^Hi ([^!]+)! You.*/\1/p' <<< "$1" | head -1
+}
+# Máy chủ (không user, không cổng) của URL ssh.
+git_url_host() { local t; t="$(git_ssh_target "$1")"; t="${t% *}"; echo "${t#*@}"; }
+# ~/.ssh/config mà ssh thật sự đọc (thư mục nhà trong passwd, không theo $HOME).
+SSH_CONFIG_FILE="${SSH_CONFIG_FILE:-$(getent passwd "$(id -un)" | cut -d: -f6)/.ssh/config}"
+# KOWORK_GIT_HOST có khối "Host" trong ~/.ssh/config không (không đọc Include).
+git_alias_ok() {
+  [ -n "${KOWORK_GIT_HOST:-}" ] && [ -r "$SSH_CONFIG_FILE" ] || return 1
+  awk -v h="$KOWORK_GIT_HOST" 'tolower($1)=="host"{for(i=2;i<=NF;i++) if($i==h) f=1} END{exit !f}' "$SSH_CONFIG_FILE"
+}
+# URL thật sẽ dùng: cùng máy chủ với KOWORK_GIT_URL + có Host KOWORK_GIT_HOST ⇒ thay máy chủ bằng Host đó.
+git_effective_url() {
+  local u="$1"
+  git_alias_ok && [ -n "$(git_url_host "$u")" ] && [ "$(git_url_host "$u")" = "$(git_url_host "$KOWORK_GIT_URL")" ] || { echo "$u"; return; }
+  if [[ "$u" =~ ^ssh://([^@/]+@)?[^:/]+(:[0-9]+)?/(.*)$ ]]; then echo "ssh://${BASH_REMATCH[1]}$KOWORK_GIT_HOST${BASH_REMATCH[2]}/${BASH_REMATCH[3]}"
+  elif [[ "$u" =~ ^([^@/:]+@)?[^:/]+:(.*)$ ]]; then echo "${BASH_REMATCH[1]}$KOWORK_GIT_HOST:${BASH_REMATCH[2]}"
+  else echo "$u"; fi
+}
+# Lệnh ssh cho một URL: không hỏi, có hạn chờ; URL tới máy chủ của KOWORK_GIT_URL (không qua Host) + có khoá ⇒ dùng khoá.
+git_ssh_cmd_for() {
+  local k=""
+  [ -n "${KOWORK_GIT_KEY:-}" ] && [ -n "$(git_url_host "$1")" ] && [ "$(git_url_host "$1")" = "$(git_url_host "$KOWORK_GIT_URL")" ] \
+    && k=" -i $KOWORK_GIT_KEY -o IdentitiesOnly=yes"
+  printf 'ssh -o BatchMode=yes -o ConnectTimeout=8%s' "$k"
+}
+# git trong một repo, dùng core.sshCommand của repo (nếu có) + không hỏi.
+git_q() { local r="$1" sc; shift; sc="$(git -C "$r" config core.sshCommand 2>/dev/null)"; GIT_SSH_COMMAND="${sc:-ssh} -o BatchMode=yes -o ConnectTimeout=8" git -C "$r" "$@"; }
+# ssh -T tới máy chủ của URL; in lời chào (máy chủ git thường trả mã khác 0 nên không dựa vào mã).
+git_greeting() { local t p; read -r t p <<< "$(git_ssh_target "$1")"; [ -n "$t" ] || return 1; $(git_ssh_cmd_for "$1") -T -p "$p" "$t" 2>&1 </dev/null; }

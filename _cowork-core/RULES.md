@@ -1,0 +1,63 @@
+# RULES — luật cowork
+
+Dự án cowork = repo git có `.kowork/` (AGENTS · STATE · FACTS · TODO · LOG). Nhiều tác nhân, nhiều máy, làm chung qua git.
+`ME` = `git config user.name` = `<tác-nhân>@<máy>`, đặt trong từng repo (`kowork install` đặt). Làm việc với user (bí mật, xoá, việc phải hỏi): theo `CONTEXT.md` cùng thư mục.
+
+## Thay đổi gần đây
+- 2026-12-13 — **nhiều người, nhiều ngữ cảnh**: thứ tự RULES > AGENTS của dự án > CONTEXT của máy; chủ dự án quyết chuyện chung; AGENTS có mục "Người trong dự án"; `kowork join <url-git>` để tham gia dự án có sẵn (chỉ cần quyền vào repo đó, không cần token).
+- 2026-12-13 — **bỏ hết lối cũ**: kowork chỉ còn khung `.kowork/` (AGENTS · STATE · FACTS · TODO · LOG), luật `RULES.md`, ngữ cảnh `CONTEXT.md`, khuôn `template/`, skill `kowork-project`/`kowork-new`, tạo dự án bằng `kowork new`. Không còn tên cũ, liên kết tương thích, đọc cấu hình cũ hay mục "Chuyển tiếp". Mục mới "Khung và nội dung": đổi khung không đổi tên/nội dung riêng của dự án. Luật cũ (nhận/nhả qua nhánh) chỉ còn là lịch sử, không nằm trong repo này.
+
+## 1. Mở phiên
+`kowork update` → `git config user.name` = `ME` (sai/trống ⇒ dừng, báo user) → `git status` sạch (lạ ⇒ dừng, hỏi user) → `git pull --ff-only` (lỗi ⇒ dừng, báo user) → đọc `.kowork/STATE.md` + 3 mục cuối `LOG.md`.
+
+## 2. Mỗi việc một commit, push ngay
+Kiểm bằng lệnh thật → STATE nếu đổi (Đang làm · Bước tiếp) → thêm 1 mục cuối LOG → `git add -A` → `git status --short` (chỉ file của việc này) → `git commit -m "[ME] <việc>"` → `git push` ngay, không gom.
+- Push bị từ chối ⇒ `git pull --rebase`; xung đột ⇒ `git rebase --abort`, dừng, báo user.
+- LOG tự gộp (`.gitattributes`: `.kowork/LOG.md merge=union`) — mỗi mục một khối liền, cuối có dòng trống. STATE **không** tự gộp: hai bên cùng sửa phải xung đột.
+
+## 3. Khoá — chỉ cho việc nhiều phiên
+Việc kéo dài nhiều phiên ⇒ commit đầu thêm dòng ngay dưới tiêu đề STATE: `owner: <ME> · since: <date '+%F %H:%M'> · <việc>`; xong ⇒ xoá dòng đó ở commit cuối. Việc trong một phiên không cần khoá.
+- `owner:` là người khác ⇒ **chỉ đọc**. Nghi bỏ dở ⇒ hỏi user, không tự lấy. Tiếp quản chỉ khi user bảo — ghi nguyên văn lời user vào LOG.
+- `owner:` là mình từ phiên trước ⇒ làm tiếp; `since` quá 1 ngày ⇒ hỏi user trước.
+
+## 4. Không bao giờ — quy tắc riêng của dự án cũng không đè được
+- Bí mật vào git (chỉ ghi *tên · nơi lưu · dùng làm gì*). Dữ liệu nhạy cảm ⇒ `.kowork/private/` (git bỏ qua).
+- Viết lại lịch sử đã push (`--force`, `push -f`, rebase commit đã push) · `--no-verify` · sửa/tắt hook.
+- Repo công khai: tạo repo luôn chọn **private**; nghi public ⇒ báo user, không tự đổi.
+- Sửa dự án đang có khoá của người khác.
+
+## 5. Không nhánh trên remote
+Không nhánh `work/…`, không `merge --no-ff`, không commit claim/release — lịch sử git là lịch sử. Thử việc rủi ro ⇒ nhánh **cục bộ**, không push; xong `git merge` về `main` rồi push.
+
+## 6. Hook
+`core.hooksPath` của từng repo cowork = `~/.kowork/_cowork-core/hooks` (`kowork install`/`new` đặt). Trỏ sai ⇒ git **không báo**, hook tắt im lặng ⇒ máy mới / nghi hook tắt ⇒ `kowork check`; đổi chỗ kowork ⇒ `kowork install` lại.
+
+---
+
+## Ghi trí nhớ dự án
+| File | Ghi gì |
+|---|---|
+| STATE | (dòng `owner:` nếu có) · Đang làm (2–4 dòng) · Bước tiếp (đánh số) · Đang chạy dở (+ cách kiểm) · Không được làm — người lạ đọc là làm tiếp được |
+| FACTS | "Sự thật": `sự thật · ngày · lệnh kiểm` (sai ⇒ sửa dòng). "Quyết định": `ngày · ai · quyết định · lý do` |
+| TODO | `- [ ]` việc chờ; xong ⇒ `[x]` hoặc xoá |
+| LOG | Chỉ thêm cuối: `### <date '+%F %H:%M'> [ME] <việc>` + kết quả kiểm. Không sửa mục cũ |
+
+- Giờ lấy từ `date`, sự thật kèm lệnh kiểm, kết quả là output thật — không đoán.
+- Dữ liệu 3 mức: **bí mật** ngoài dự án · **nhạy cảm** `.kowork/private/` · còn lại vào git. File lớn ⇒ `.kowork/out/large/` (git bỏ qua).
+- Tài liệu dài (đề bài, đặc tả, kế hoạch) ⇒ `.kowork/docs/<TÊN>.md`, trỏ tới từ AGENTS. Nội dung của dự án nằm ngoài `.kowork/`.
+- **Khung và nội dung.** *Khung* = những tên kowork quy định: thư mục `.kowork/` và 5 file (AGENTS · STATE · FACTS · TODO · LOG), các thư mục con `docs/` · `private/` · `out/`, cùng `.gitattributes`, `.gitignore` (phần của `template/`), `.claude/CLAUDE.md`, `.hermes.md`. Mọi tên khác là **nội dung riêng của dự án**, kể cả file trong `.kowork/docs/` và mọi thứ ngoài `.kowork/`. Đổi khung (luật, `template/`) chỉ đổi phần khung, **không đổi tên hay nội dung** của phần riêng; muốn đổi phần riêng ⇒ user nói rõ cho dự án đó. Chỉ sửa đường dẫn trỏ tới khung.
+- **Quy tắc riêng** của dự án: mục trong `.kowork/AGENTS.md`, đè luật này trừ §4; mỗi quy tắc ghi đè gì + vì sao + 1 dòng Quyết định ở FACTS.
+
+## Nhiều người, nhiều ngữ cảnh
+- **Thứ tự:** RULES (§4 không ai đè) > `.kowork/AGENTS.md` của dự án (chuyện **chung**: chủ dự án, thành viên, ngôn ngữ, quy ước) > `CONTEXT.md` của máy (chuyện **riêng**: làm việc với người của mình, máy mình, bí mật của mình). Mỗi máy một `CONTEXT.md`; dự án không giả định ngữ cảnh của máy nào.
+- **"user" = người của tác nhân đó.** Việc ảnh hưởng chung tới dự án ⇒ chủ dự án quyết (AGENTS "Người trong dự án"): ghi câu hỏi vào TODO, báo người của mình; không tự quyết theo ngữ cảnh máy mình.
+- **Không chép** nội dung `CONTEXT.md`, thông tin máy hay người của mình vào dự án, ngoài cái dự án thật sự cần.
+- **Tham gia dự án có sẵn:** `kowork join <url-git>` — chỉ cần quyền pull/push repo đó (khoá ssh, deploy key…), không cần token, không cần khai nơi lưu. Vào xong tự thêm mình vào "Người trong dự án".
+
+## Git gặp sự cố
+| Tình huống | Làm |
+|---|---|
+| `pull --ff-only` từ chối | Bản cục bộ có commit chưa push ⇒ `git log origin/main..main`; của mình ⇒ `pull --rebase` rồi push; lạ ⇒ báo user |
+| Xung đột khi `pull --rebase` | `git rebase --abort`, báo user kèm `git status` |
+| `Permission denied (publickey)` | Khoá máy này chưa có quyền ⇒ báo user (public key + fingerprint) |
+| `Host key verification failed` | Máy chưa biết host key ⇒ so fingerprint với trang chính thức của máy chủ rồi thêm |

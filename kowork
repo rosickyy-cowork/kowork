@@ -1,0 +1,356 @@
+#!/bin/bash
+# kowork — bộ cowork mang đi đâu cũng được: luật + quy trình (_cowork-core/) và lệnh này.
+#
+# CÀI (máy mới):
+#   git clone <url-kowork> ~/.kowork && ~/.kowork/kowork install --agent <tác-nhân>@<máy> [--git-url <tiền-tố>] [--context <file>]
+#   (clone chỗ khác cũng được: install tự cài vào ~/.kowork, bản tải về xoá được)
+#
+# LỆNH
+#   kowork install [tuỳ chọn]   cài/sửa máy: ~/.kowork, lệnh ~/.local/bin/kowork, cấu hình ~/.config/kowork/config,
+#                               hook + tên commit (+ khoá ssh) cho mọi repo cowork, liên kết ngữ cảnh
+#   kowork update               cập nhật luật: pull ~/.kowork, in thay đổi, kiểm lại máy
+#   kowork new <tên> "<mô tả>" [local|<url-git-đầy-đủ>]   tạo dự án (bỏ trống ⇒ <KOWORK_GIT_URL>/<tên>.git)
+#   kowork join <url-git>       tham gia dự án có sẵn: clone vào thư mục dự án + hook + tên commit (chỉ cần quyền vào repo đó)
+#   kowork check                chỉ kiểm, không ghi gì
+#
+# TUỲ CHỌN install (ghi vào cấu hình; bỏ trống = giữ giá trị cũ)
+#   --agent <tác-nhân>@<máy> (bắt buộc lần đầu) · --email <email> · --projects <thư-mục> (mặc định ~/projects)
+#   --context <file ngữ cảnh riêng của user>
+#   --git-url <tiền-tố>|local   nơi lưu dự án mới, vd git@github.com:org · git@gitlab.com:nhom · ssh://git@host:2222/org
+#   --git-host <Host>           tên Host trong ~/.ssh/config dùng thay máy chủ của --git-url (chỉ khi máy có Host đó)
+#   --git-user <tài-khoản>|'*'  tài khoản mong đợi khi ssh vào máy chủ git
+#   --git-key <khoá-ssh>        khoá riêng ⇒ core.sshCommand (không cần ~/.ssh/config)
+#   --git-token-file <file>     token để tự tạo repo (hiện: máy chủ GitHub)
+#
+# Máy chủ git nào cũng được (GitHub, GitLab, Gitea, máy chủ riêng). Repo của dự án mới phải rỗng + private,
+#   hoặc máy chủ tự tạo khi push (GitLab), hoặc tạo bằng token (GitHub).
+# Không sudo, không đụng cấu hình git global, không in bí mật, không ghi đè tên commit của tác nhân khác.
+set -uo pipefail
+here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+. "$here/lib/kowork-config.sh"
+
+CORE="$KOWORK_HOME/_cowork-core"     # đường cố định dự án/hook trỏ vào
+HOOKS="$CORE/hooks"
+loi=0; canh=0
+ok()   { printf '  OK    %s\n' "$*"; }
+sua()  { printf '  SỬA   %s\n' "$*"; }
+warn() { printf '  CHÚ Ý %s\n' "$*"; canh=$((canh+1)); }
+bad()  { printf '  LỖI   %s\n' "$*"; loi=$((loi+1)); }
+same() { [ "$(readlink -f "$1" 2>/dev/null)" = "$(readlink -f "$2" 2>/dev/null)" ]; }
+tilde() { [[ "$1" == "$HOME"* ]] && echo "~${1#"$HOME"}" || echo "$1"; }
+
+# ---------- tham số install ----------
+declare -A flag=()
+parse_flags() {
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --agent) flag[KOWORK_AGENT]="${2:?}"; shift ;;          --email) flag[KOWORK_EMAIL]="${2:?}"; shift ;;
+      --projects) flag[KOWORK_PROJECTS]="${2:?}"; shift ;;    --context) flag[KOWORK_CONTEXT]="${2:?}"; shift ;;
+      --git-host) flag[KOWORK_GIT_HOST]="${2:?}"; shift ;;
+      --git-url) flag[KOWORK_GIT_URL]="${2:?}"; shift ;;      --git-user) flag[KOWORK_GIT_USER]="${2:?}"; shift ;;
+      --git-key) flag[KOWORK_GIT_KEY]="${2:?}"; shift ;;      --git-token-file) flag[KOWORK_GIT_TOKEN_FILE]="${2:?}"; shift ;;
+      *) echo "Tham số lạ: $1 (kowork help)"; exit 2 ;;
+    esac; shift
+  done
+  local k; for k in KOWORK_PROJECTS KOWORK_CONTEXT KOWORK_GIT_KEY KOWORK_GIT_TOKEN_FILE; do   # đường như khai (không theo symlink); tương đối ⇒ theo $PWD
+    [ -n "${flag[$k]:-}" ] || continue
+    [[ "${flag[$k]}" == /* ]] || flag[$k]="$PWD/${flag[$k]}"; flag[$k]="$(realpath -s -m "${flag[$k]}")"
+  done
+  for k in "${!flag[@]}"; do printf -v "$k" '%s' "${flag[$k]}"; done
+}
+load() { cowork_load_config; local k; for k in "${!flag[@]}"; do KOWORK_SRC[$k]="tham số"; done; unset GIT_SSH_COMMAND; }
+
+# ---------- cài vào ~/.kowork (khi đang chạy từ bản tải về ở chỗ khác) ----------
+self_install() {
+  same "$here" "$KOWORK_HOME" && return 0
+  local src; src="$(git -C "$here" remote get-url origin 2>/dev/null || echo "$here")"
+  echo "== Cài kowork vào $KOWORK_HOME (nguồn: $src)"
+  if [ -e "$KOWORK_HOME" ]; then
+    [ -d "$KOWORK_HOME/.git" ] || { echo "  LỖI   $KOWORK_HOME đã có và không phải kowork ⇒ dừng, báo user."; exit 1; }
+    echo "  OK    đã có $KOWORK_HOME — dùng bản đó (cập nhật: kowork update)"
+  else
+    GIT_SSH_COMMAND="$(git_ssh_cmd_for "$src")" git clone -q "$src" "$KOWORK_HOME" || { echo "  LỖI   clone $src thất bại"; exit 1; }
+    echo "  SỬA   clone $src → $KOWORK_HOME"
+  fi
+  echo "  (bản đang chạy ở $here không còn cần — xoá được nếu là bản tải tạm)"
+  exec "$KOWORK_HOME/kowork" install "$@"
+}
+
+# ---------- kiểm / đặt (lam=1 ⇒ đặt) ----------
+run_checks() {
+  local lam=$1 k m hp r t
+  echo "== Cấu hình máy ($KOWORK_CONFIG_FILE)"
+  for k in $KOWORK_KEYS; do printf '  %-18s %-45s (%s)\n' "$k" "${!k:-—}" "${KOWORK_SRC[$k]:-chưa có}"; done
+  if ! cowork_validate >/dev/null; then cowork_validate | sed 's/^/  LỖI   /'; echo "== Dừng: sửa cấu hình trước."; exit 1; fi
+  local want; want="$(cowork_config_text)"
+  if [ -r "$KOWORK_CONFIG_FILE" ] && [ "$(grep -v '^#' "$KOWORK_CONFIG_FILE")" = "$(grep -v '^#' <<< "$want")" ]; then ok "file cấu hình khớp"
+  elif [ -e "$KOWORK_CONFIG_FILE" ] && [ ${#flag[@]} -eq 0 ] && [[ " ${KOWORK_SRC[*]} " == *"môi trường"* ]]; then
+    warn "giá trị đang dùng khác file (do biến môi trường) — không ghi file"
+  elif [ "$lam" = 1 ]; then mkdir -p "$(dirname "$KOWORK_CONFIG_FILE")" && printf '%s\n' "$want" > "$KOWORK_CONFIG_FILE" && sua "ghi $KOWORK_CONFIG_FILE"
+  elif [ -e "$KOWORK_CONFIG_FILE" ]; then warn "file cấu hình khác giá trị đang dùng — kowork install để ghi"
+  else bad "chưa có file cấu hình — kowork install --agent <tác-nhân>@<máy>"; fi
+  if [ -d "$KOWORK_PROJECTS" ]; then ok "thư mục dự án $KOWORK_PROJECTS"
+  elif [ "$lam" = 1 ]; then mkdir -p "$KOWORK_PROJECTS" && sua "tạo $KOWORK_PROJECTS"
+  else bad "chưa có thư mục dự án $KOWORK_PROJECTS"; fi
+
+  echo "== Công cụ"
+  for k in git python3 ssh curl; do command -v "$k" >/dev/null && ok "$k" || bad "thiếu $k (không tự cài — báo user)"; done
+
+  echo "== kowork — $KOWORK_HOME"
+  same "$here" "$KOWORK_HOME" && ok "đang chạy bản đã cài" || bad "đang chạy bản ở $here, chưa cài vào $KOWORK_HOME — kowork install"
+  ok "luật @ $(git -C "$KOWORK_HOME" log -1 --format='%h (%cs)' 2>/dev/null)"
+  r="$(git -C "$KOWORK_HOME" remote get-url origin 2>/dev/null)"; [ -n "$r" ] && ok "nguồn cập nhật: $r" || warn "không có remote origin — kowork update không chạy được"
+  [ -x "$CORE/hooks/pre-commit" ] && ok "có _cowork-core/hooks/pre-commit" || bad "không có $CORE/hooks/pre-commit chạy được"
+  [ "$(git -C "$KOWORK_HOME" config core.hooksPath 2>/dev/null)" = _cowork-core/hooks ] && ok "kowork: hook" \
+    || { [ "$lam" = 1 ] && git -C "$KOWORK_HOME" config core.hooksPath _cowork-core/hooks && sua "kowork: core.hooksPath=_cowork-core/hooks" || bad "kowork: core.hooksPath chưa đặt"; }
+  set_name "$KOWORK_HOME" kowork "$lam"
+  set_sshcmd "$KOWORK_HOME" kowork "$lam"
+  link_check "$HOME/.local/bin/kowork" "$KOWORK_HOME/kowork" "lệnh kowork" "$lam" warn
+  [[ ":$PATH:" == *":$HOME/.local/bin:"* ]] || warn "~/.local/bin chưa trong PATH — gọi bằng $(tilde "$KOWORK_HOME")/kowork"
+
+  echo "== Ngữ cảnh riêng (CONTEXT)"
+  if [ -z "$KOWORK_CONTEXT" ]; then
+    [ -L "$CORE/CONTEXT.md" ] && warn "chưa khai --context nhưng còn liên kết $CORE/CONTEXT.md" \
+      || warn "chưa khai ngữ cảnh — chép $(tilde "$CORE")/CONTEXT.example.md ra chỗ của bạn, sửa, rồi kowork install --context <file>"
+  elif [ ! -r "$KOWORK_CONTEXT" ]; then bad "không đọc được file ngữ cảnh $KOWORK_CONTEXT"
+  else link_check "$CORE/CONTEXT.md" "$KOWORK_CONTEXT" "ngữ cảnh" "$lam" bad; fi
+
+  echo "== Nơi lưu dự án + truy cập git"
+  if [ -n "$KOWORK_GIT_KEY" ]; then
+    if [ ! -r "$KOWORK_GIT_KEY" ]; then bad "không đọc được khoá $KOWORK_GIT_KEY"
+    else m="$(stat -c %a "$KOWORK_GIT_KEY")"; [ "$m" = 600 ] || [ "$m" = 400 ] && ok "khoá ssh $(tilde "$KOWORK_GIT_KEY") (quyền $m)" || bad "khoá ssh $KOWORK_GIT_KEY quyền $m (phải 600)"; fi
+  fi
+  case "$KOWORK_GIT_URL" in
+    "")    ok "không khai nơi lưu dự án mới — máy chỉ tham gia dự án có sẵn (kowork join <url-git>); kowork new thì ghi URL" ;;
+    local) ok "dự án mới: local (không remote)" ;;
+    *) local tg; tg="$(git_ssh_target "$KOWORK_GIT_URL")"
+       if [ -z "$tg" ]; then ok "dự án mới: $KOWORK_GIT_URL/<tên>.git (không phải ssh — không kiểm lời chào)"
+       else
+         if [ -n "$KOWORK_GIT_HOST" ]; then
+           git_alias_ok && ok "Host '$KOWORK_GIT_HOST' có trong ~/.ssh/config ⇒ dùng thay $(git_url_host "$KOWORK_GIT_URL")" \
+             || warn "Host '$KOWORK_GIT_HOST' không có trong ~/.ssh/config ⇒ dùng $(git_url_host "$KOWORK_GIT_URL")$([ -n "$KOWORK_GIT_KEY" ] && echo ' + khoá khai báo')"
+         fi
+         ok "dự án mới: $(git_effective_url "$KOWORK_GIT_URL")/<tên>.git"
+         check_git_access "$(git_effective_url "$KOWORK_GIT_URL")"; fi ;;
+  esac
+  if [ -n "$KOWORK_GIT_TOKEN_FILE" ]; then
+    if [ ! -e "$KOWORK_GIT_TOKEN_FILE" ]; then bad "không có file token $KOWORK_GIT_TOKEN_FILE"
+    else m="$(stat -c %a "$KOWORK_GIT_TOKEN_FILE")"
+      if [ "$m" = 600 ]; then ok "file token có, quyền 600"
+      elif [ "$lam" = 1 ]; then chmod 600 "$KOWORK_GIT_TOKEN_FILE" && sua "file token: quyền $m → 600"
+      else bad "file token quyền $m (phải 600)"; fi
+    fi
+  fi
+
+  echo "== Repo cowork trong $KOWORK_PROJECTS"
+  local repos d; mapfile -t repos < <(find -L "$KOWORK_PROJECTS" -maxdepth 3 \( -path '*/.kowork/STATE.md' -o -path '*/.cowork/STATE.md' \) 2>/dev/null | sed -E 's#/\.[ck]owork/STATE\.md$##' | sort -u)
+  [ ${#repos[@]} -eq 0 ] && warn "chưa có repo nào có .kowork/STATE.md"
+  for r in "${repos[@]}"; do
+    t="$(basename "$r")"
+    [ -d "$r/.git" ] || { bad "$t: không phải repo git"; continue; }
+    hp="$(git -C "$r" config --local core.hooksPath)"
+    if [ "$hp" = "$HOOKS" ]; then ok "$t: hook"
+    elif [ "$lam" = 1 ]; then git -C "$r" config core.hooksPath "$HOOKS" && sua "$t: core.hooksPath ${hp:-(trống)} → $HOOKS"
+    elif [ -n "$hp" ] && [ -x "$hp/pre-commit" ]; then warn "$t: hook chạy, nhưng trỏ $hp (nên $HOOKS — kowork install)"
+    else bad "$t: core.hooksPath=${hp:-(trống)} — hook KHÔNG chạy"; fi
+    set_name "$r" "$t" "$lam"
+    set_sshcmd "$r" "$t" "$lam"
+    if [ ! -f "$r/.kowork/STATE.md" ]; then bad "$t: khuôn cũ .cowork/ — kowork không hỗ trợ nữa, chuyển sang .kowork/ (báo user)"
+    elif ! git -C "$r" check-attr merge -- .kowork/LOG.md | grep -q ': union$'; then warn "$t: thiếu .gitattributes '.kowork/LOG.md merge=union' (chép từ _cowork-core/template/gitattributes)"; fi
+    if git -C "$r" remote get-url origin >/dev/null 2>&1; then
+      timeout 20 bash -c '. "$1"; git_q "$2" ls-remote -q origin HEAD' _ "$here/lib/kowork-config.sh" "$r" >/dev/null 2>&1 && ok "$t: remote vào được" || bad "$t: không vào được remote $(git -C "$r" remote get-url origin)"
+    else ok "$t: không remote (local)"; fi
+  done
+
+  echo "== Hook có chặn thật không"
+  local tmp; tmp="$(mktemp -d)"
+  git -C "$tmp" init -q; git -C "$tmp" config user.name t; git -C "$tmp" config user.email t@t; git -C "$tmp" config core.hooksPath "$here/_cowork-core/hooks"
+  printf 'x = %s\n' "gh""p_$(printf 'A%.0s' {1..36})" > "$tmp/thu.txt"; git -C "$tmp" add thu.txt   # token giả, ghép lúc chạy
+  git -C "$tmp" commit -qm thu >/dev/null 2>&1 && bad "commit token giả LỌT qua hook" || ok "hook chặn token giả"
+  rm -rf "$tmp"
+  echo "== Kết quả: $loi lỗi, $canh chú ý$([ "$lam" = 0 ] && [ $loi -gt 0 ] && echo ' — chạy kowork install để đặt')"
+}
+link_check() {   # $1 đường liên kết · $2 đích · $3 nhãn · $4 lam · $5 warn|bad khi thiếu
+  if same "$1" "$2" && [ -L "$1" ]; then ok "$3: $(tilde "$1") → $(tilde "$2")"
+  elif [ -e "$1" ] && [ ! -L "$1" ]; then warn "$3: $1 đã có (không phải liên kết) — không ghi đè"
+  elif [ "$4" = 1 ]; then mkdir -p "$(dirname "$1")" && ln -sfn "$2" "$1" && sua "$3: $(tilde "$1") → $(tilde "$2")"
+  else "$5" "$3: chưa có liên kết $(tilde "$1") → $(tilde "$2")"; fi
+}
+check_git_access() {   # $1 URL — ssh -T, đọc tài khoản trong lời chào, so KOWORK_GIT_USER
+  local tg h out u; tg="$(git_ssh_target "$1")"; h="${tg% *}"; h="${h#*@}"
+  out="$(git_greeting "$1")"; u="$(git_greeting_user "$out")"
+  if [ -z "$u" ]; then
+    if [ "$(git_real_host "$h")" = "$h" ] && ! getent hosts "$h" >/dev/null; then
+      bad "máy chủ '$h' không phân giải được — không phải tên máy thật, cũng không có Host '$h' trong ~/.ssh/config (dùng tên thật, vd github.com, + --git-key)"
+    else bad "ssh vào $h không được (khoá chưa gắn vào tài khoản? --git-key?): $(head -1 <<< "$out")"; fi
+    return 1
+  fi
+  if [ -z "$KOWORK_GIT_USER" ] || [ "$KOWORK_GIT_USER" = '*' ] || [ "$u" = "$KOWORK_GIT_USER" ]; then ok "ssh $h → tài khoản $u"
+  else warn "ssh $h vào bằng '$u', không phải '$KOWORK_GIT_USER' (đúng ⇒ kowork install --git-user $u)"; fi
+}
+set_sshcmd() {   # $1 repo · $2 nhãn · $3 lam — có KOWORK_GIT_KEY ⇒ repo có remote ssh cùng máy chủ với KOWORK_GIT_URL dùng khoá đó
+  [ -n "$KOWORK_GIT_KEY" ] || return 0
+  local o want cur; o="$(git -C "$1" remote get-url origin 2>/dev/null)"; [ -n "$o" ] || return 0
+  [ -n "$(git_url_host "$o")" ] && [ "$(git_url_host "$o")" = "$(git_url_host "$KOWORK_GIT_URL")" ] || return 0   # remote qua Host ⇒ ~/.ssh/config lo
+  want="ssh -i $KOWORK_GIT_KEY -o IdentitiesOnly=yes"; cur="$(git -C "$1" config --local core.sshCommand 2>/dev/null)"
+  if [ "$cur" = "$want" ]; then ok "$2: dùng khoá ssh khai báo"
+  elif [ -n "$cur" ]; then warn "$2: core.sshCommand đã đặt khác ($cur) — không ghi đè"
+  elif [ "$3" = 1 ]; then git -C "$1" config core.sshCommand "$want" && sua "$2: core.sshCommand ⇒ khoá $(tilde "$KOWORK_GIT_KEY")"
+  else bad "$2: chưa đặt core.sshCommand dùng khoá khai báo"; fi
+}
+set_name() {   # $1 repo · $2 nhãn · $3 lam — đặt tên commit nếu trống; tên tác nhân khác ⇒ chỉ báo
+  local n; n="$(git -C "$1" config --local user.name 2>/dev/null)"
+  if [ "$n" = "$KOWORK_AGENT" ]; then ok "$2: user.name=$n"
+  elif [ -z "$n" ] && [ "$3" = 1 ]; then git -C "$1" config user.name "$KOWORK_AGENT"; git -C "$1" config user.email "$KOWORK_EMAIL"; sua "$2: user.name=$KOWORK_AGENT"
+  elif [ -z "$n" ]; then bad "$2: chưa có user.name"
+  else warn "$2: user.name=$n (không phải $KOWORK_AGENT) — không ghi đè"; fi
+}
+
+# ---------- update ----------
+cmd_update() {
+  load
+  local K="$KOWORK_HOME"
+  [ -d "$K/.git" ] || { echo "Chưa cài kowork ở $K ⇒ kowork install"; exit 1; }
+  echo "== Cập nhật luật — $K"
+  [ -z "$(git -C "$K" status --porcelain)" ] || { git -C "$K" status --short; echo "kowork có thay đổi chưa commit ⇒ dừng, báo user."; exit 1; }
+  local old new; old="$(git -C "$K" rev-parse HEAD)"
+  git_q "$K" pull -q --ff-only || { echo "Không pull được (mạng / quyền / có commit lạ: git -C $K log @{u}..HEAD) ⇒ dừng, báo user."; exit 1; }
+  new="$(git -C "$K" rev-parse HEAD)"
+  if [ "$old" = "$new" ]; then echo "  Đã mới nhất ($(git -C "$K" log -1 --format=%h))."
+  else
+    echo "  $(git -C "$K" log -1 --format=%h "$old") → $(git -C "$K" log -1 --format=%h): $(git -C "$K" rev-list --count "$old..$new") commit"
+    git -C "$K" log --format='    %h %s' "$old..$new"
+    local ch; ch="$(git -C "$K" diff "$old" "$new" -- _cowork-core/RULES.md | sed -n 's/^+\(- 20[0-9-]* — .*\)/\1/p')"
+    [ -n "$ch" ] && { echo "  Thay đổi luật (RULES 'Thay đổi gần đây') — đọc lại RULES:"; sed 's/^/    /' <<< "$ch"; }
+  fi
+  echo "== Kiểm lại máy"
+  local out; out="$("$K/kowork" check)"; grep -E '  (LỖI|CHÚ Ý)|Kết quả' <<< "$out"
+  grep -q '  LỖI' <<< "$out" && exit 1 || exit 0
+}
+
+# ---------- join ----------
+cmd_join() {
+  local url="${1:-}"; [ -n "$url" ] || { echo 'Dùng: kowork join <url-git>   (vd git@github.com:org/AA.git)'; exit 2; }
+  load; cowork_validate || exit 1
+  same "$here" "$KOWORK_HOME" || { echo "kowork chưa cài vào $KOWORK_HOME ⇒ chạy: $here/kowork install"; exit 1; }
+  local name remote dest; name="$(basename "${url%/}" .git)"; dest="$KOWORK_PROJECTS/$name"
+  [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Không lấy được tên dự án từ $url"; exit 1; }
+  [ -e "$dest" ] && { echo "Đã có $dest ⇒ dừng (đã tham gia? chạy kowork check)."; exit 1; }
+  remote="$(git_effective_url "$url")"
+  echo "== Tham gia $name — $remote"
+  GIT_SSH_COMMAND="$(git_ssh_cmd_for "$remote")" timeout 120 git clone -q "$remote" "$dest" \
+    || { echo "  LỖI   không clone được (khoá ssh chưa có quyền vào repo này? --git-key / Host trong ~/.ssh/config)"; exit 1; }
+  if [ ! -f "$dest/.kowork/STATE.md" ]; then echo "  LỖI   $name không phải dự án kowork (không có .kowork/STATE.md) — đã clone ở $dest, không đặt gì, báo user"; exit 1; fi
+  git -C "$dest" config core.hooksPath "$HOOKS" && sua "$name: core.hooksPath=$HOOKS"
+  set_name "$dest" "$name" 1; set_sshcmd "$dest" "$name" 1
+  echo "Xong: $dest. Tiếp: đọc .kowork/AGENTS.md (luật dự án, mục \"Người trong dự án\") — chưa có tên mình ⇒ thêm dòng, commit + push (RULES §2)."
+}
+
+# ---------- new ----------
+cmd_new() {
+  local name="${1:-}" desc="${2:-}"; [ -n "$name" ] && [ -n "$desc" ] || { echo 'Dùng: kowork new <tên> "<mô tả một dòng>" [local|<git-url>]'; exit 2; }
+  load; cowork_validate || exit 1
+  local where="${3:-}" remote kind
+  [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Tên chỉ gồm chữ, số, . _ -"; exit 1; }
+  same "$here" "$KOWORK_HOME" || { echo "kowork chưa cài vào $KOWORK_HOME ⇒ chạy: $here/kowork install"; exit 1; }
+  local dest="$KOWORK_PROJECTS/$name"
+  [ -e "$dest" ] && { echo "Đã tồn tại: $dest"; exit 1; }
+  if [ -z "$where" ]; then
+    case "$KOWORK_GIT_URL" in
+      "") echo "Chưa khai nơi lưu mặc định ⇒ ghi rõ: kowork new $name \"$desc\" <url-git>|local (hoặc kowork install --git-url <tiền-tố>)"; exit 1 ;;
+      local) where=local ;;
+      *) where="$KOWORK_GIT_URL/$name.git" ;;
+    esac
+  fi
+  case "$where" in
+    local) kind=local; remote="" ;;
+    *://*|*@*:*|/*) kind=git; remote="$(git_effective_url "$where")" ;;
+    *) echo "Nơi lưu: local | <url-git> (vd git@gitlab.com:nhom/$name.git)"; exit 1 ;;
+  esac
+  if [ "$kind" = git ]; then
+    if [ -n "$(git_ssh_target "$remote")" ]; then check_git_access "$remote" >/dev/null || { check_git_access "$remote"; echo "⇒ dừng (không tạo gì)."; exit 1; }; fi
+    local tg rh path; tg="$(git_ssh_target "$remote")"; rh="$(git_real_host "${tg% *}")"; path="$(git_url_path "$remote")"; path="${path%.git}"
+    if [ "$rh" = github.com ] && [ -n "$KOWORK_GIT_TOKEN_FILE" ] && [[ "$path" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]]; then
+      github_create "${path%%/*}" "${path#*/}" "$desc" || { echo "Chưa có repo trên GitHub ⇒ dừng (không tạo gì)."; exit 1; }
+    fi
+    local refs; if refs="$(GIT_SSH_COMMAND="$(git_ssh_cmd_for "$remote")" timeout 20 git ls-remote "$remote" 2>/dev/null)"; then
+      [ -z "$refs" ] || { echo "Remote $remote đã có nội dung ⇒ dừng (cần repo rỗng)."; exit 1; }
+    else echo "  (chưa có repo $remote — sẽ thử push; máy chủ không tự tạo ⇒ tạo repo rỗng, private rồi push lại)"; fi
+  fi
+
+  mkdir -p "$dest/.kowork" "$dest/.claude"
+  CORE_REV="$(git -C "$KOWORK_HOME" rev-parse --short HEAD)" NOW="$(date '+%F %H:%M')" \
+  python3 - "$CORE/template" "$dest" "$name" "$desc" "$KOWORK_AGENT" "$kind" "${DE_BAI:-(điền lời user nguyên văn)}" \
+            "$(tilde "$KOWORK_HOME")" "$(git -C "$KOWORK_HOME" remote get-url origin 2>/dev/null)" <<'PY'
+import os, sys
+mau, dest, name, desc, agent, where, debai, home, url = sys.argv[1:]
+sub = {"{{TEN}}": name, "{{MO_TA}}": desc, "{{AGENT}}": agent, "{{NOI}}": where, "{{DE_BAI}}": debai,
+       "{{NGAY}}": os.environ["NOW"], "{{CORE}}": os.environ["CORE_REV"],
+       "{{KOWORK}}": home, "{{CORE_DIR}}": home + "/_cowork-core", "{{CORE_URL}}": url or "<remote>/kowork.git"}
+out = {"AGENTS.md": ".kowork/AGENTS.md", "STATE.md": ".kowork/STATE.md", "FACTS.md": ".kowork/FACTS.md",
+       "TODO.md": ".kowork/TODO.md", "LOG.md": ".kowork/LOG.md", "CLAUDE.md": ".claude/CLAUDE.md", "gitignore": ".gitignore", "gitattributes": ".gitattributes"}
+for src, dst in out.items():
+    t = open(os.path.join(mau, src), encoding="utf-8").read()
+    for k, v in sub.items(): t = t.replace(k, v)
+    open(os.path.join(dest, dst), "w", encoding="utf-8").write(t)
+PY
+  ln -s .kowork/AGENTS.md "$dest/.hermes.md"
+  git -C "$dest" init -q -b main
+  git -C "$dest" config user.name "$KOWORK_AGENT"; git -C "$dest" config user.email "$KOWORK_EMAIL"
+  git -C "$dest" config core.hooksPath "$HOOKS"
+  git -C "$dest" add -A
+  git -C "$dest" commit -qm "[$KOWORK_AGENT] khởi tạo $name theo kowork" || { echo "Commit khởi tạo bị từ chối ⇒ xem lỗi hook ở trên."; exit 1; }
+  if [ -n "$remote" ]; then
+    git -C "$dest" remote add origin "$remote"
+    [ -n "$KOWORK_GIT_KEY" ] && [ "$(git_ssh_cmd_for "$remote")" != "$(git_ssh_cmd_for local)" ] && git -C "$dest" config core.sshCommand "ssh -i $KOWORK_GIT_KEY -o IdentitiesOnly=yes"
+    if git_q "$dest" push -q -u origin main; then echo "Đã push: $remote"
+    else echo "CHƯA push được $remote — dự án đã tạo ở máy ($dest). Tạo repo RỖNG, PRIVATE trên máy chủ đó rồi: git -C $dest push -u origin main"; exit 1; fi
+  fi
+  echo "Xong: $dest ($kind). Tiếp: điền Đề bài trong .kowork/AGENTS.md + Bước tiếp theo trong STATE, commit + push (RULES §2)."
+}
+github_create() {   # $1 org · $2 repo · $3 mô tả — tạo repo PRIVATE trên GitHub bằng token; không in token
+  local tokfile="$KOWORK_GIT_TOKEN_FILE" auth hdr body rc=0
+  [ -r "$tokfile" ] || { echo "Không có token bot ($tokfile)."; return 1; }
+  auth="$(mktemp)"; hdr="$(mktemp)"; body="$(mktemp)"
+  _github_create "$@" || rc=1
+  rm -f "$auth" "$hdr" "$body"; return $rc
+}
+_github_create() {
+  local owner="$1" repo="$2" desc="$3" api=https://api.github.com code exp left
+  chmod 600 "$auth"; printf 'Authorization: Bearer %s\n' "$(tr -d '[:space:]' < "$tokfile")" > "$auth"
+  gh_api() { curl -sS -o "$body" -D "$hdr" -w '%{http_code}' -H @"$auth" \
+               -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' "$@"; }
+  code="$(gh_api "$api/repos/$owner/$repo")" || { echo "Không gọi được GitHub API."; return 1; }
+  case "$code" in
+    401) echo "Token bot hết hạn/sai (401). Tạo lại: tài khoản bot → Settings → Developer settings → Fine-grained tokens → Regenerate, lưu đè $tokfile."; return 1 ;;
+    200) python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["private"] else 1)' "$body" \
+           && echo "Repo GitHub $owner/$repo đã có sẵn, PRIVATE — dùng luôn." \
+           || { echo "DỪNG: repo $owner/$repo đã có và KHÔNG private."; return 1; } ;;
+    404) code="$(gh_api -X POST "$api/orgs/$owner/repos" -d "$(python3 -c 'import json,sys; print(json.dumps({"name":sys.argv[1],"description":sys.argv[2],"private":True}))' "$repo" "$desc")")"
+         if [ "$code" = 201 ] && python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["private"] else 1)' "$body"; then
+           echo "Đã tạo repo GitHub PRIVATE: https://github.com/$owner/$repo"
+         else
+           echo "Không tạo được repo $owner/$repo (HTTP $code): $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("message",""))' "$body" 2>/dev/null)"
+           echo "  Kiểm: token có Resource owner = $owner + Administration R/W? bot là thành viên org?"; return 1
+         fi ;;
+    *)   echo "GitHub trả HTTP $code khi kiểm repo $owner/$repo."; return 1 ;;
+  esac
+  exp="$(grep -i '^github-authentication-token-expiration:' "$hdr" | cut -d' ' -f2- | tr -d '\r')"
+  if [ -n "$exp" ]; then
+    left=$(( ( $(date -d "$exp" +%s) - $(date +%s) ) / 86400 ))
+    if [ "$left" -lt 7 ]; then echo "⚠️  Token bot hết hạn sau $left ngày ($exp) — Regenerate rồi lưu đè $tokfile."
+    else echo "Token bot còn $left ngày (hết $exp)."; fi
+  fi
+}
+
+# ---------- chọn lệnh ----------
+cmd="${1:-help}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  install) parse_flags "$@"; load; self_install "$@"; run_checks 1; [ $loi -eq 0 ] ;;
+  check)   [ $# -eq 0 ] || parse_flags "$@"; load; run_checks 0; [ $loi -eq 0 ] ;;
+  update)  cmd_update ;;
+  new)     cmd_new "$@" ;;
+  join)    cmd_join "$@" ;;
+  help|-h|--help) sed -n '2,28p' "$here/kowork" | sed 's/^# \{0,1\}//' ;;
+  *) echo "Lệnh lạ: $cmd (kowork help)"; exit 2 ;;
+esac

@@ -36,7 +36,7 @@ git clone https://github.com/rosickyy-cowork/kowork.git ~/.kowork      # repo c�
 `kowork config --<tuỳ chọn> <giá trị>` — đổi, cùng tuỳ chọn như `install` (không truyền = giữ nguyên), rồi kiểm và đặt lại hook/tên commit cho các dự án. Vd: `kowork config --context <file|"chữ">` (đã có nội dung khác ⇒ hỏi trước khi ghi đè), `kowork config --git-url git@gitlab.com:nhom`.
 `install` chỉ cần cho lần cài đầu (hoặc sửa máy khi `check` báo lỗi).
 ## Cập nhật luật
-`~/.kowork` là **bản phát hành**: hook chặn mọi commit ở đó (sửa ở repo nguồn rồi phát hành). `kowork update` — pull `~/.kowork`, in commit mới + dòng "Thay đổi gần đây" của RULES, kiểm lại máy. Có sửa chưa commit / không pull được ⇒ dừng. **Không đụng thiết lập của máy**: mọi thứ của máy nằm ở `~/.config/kowork/` (`config`, `CONTEXT.md`), `~/.kowork` chỉ có code. Mở phiên dự án nào cũng chạy lệnh này trước.
+**Kéo về có commit lạ** (người push chưa cài kowork, hoặc trông giống bí mật) ⇒ hook `post-merge`/`post-rewrite` in CẢNH BÁO ngay sau `git pull` / `git pull --rebase` (không chặn được — đã vào lịch sử; báo user, đổi bí mật). `~/.kowork` là **bản phát hành**: hook chặn mọi commit ở đó (sửa ở repo nguồn rồi phát hành). `kowork update` — pull `~/.kowork`, in commit mới + dòng "Thay đổi gần đây" của RULES, kiểm lại máy. Có sửa chưa commit / không pull được ⇒ dừng. **Không đụng thiết lập của máy**: mọi thứ của máy nằm ở `~/.config/kowork/` (`config`, `CONTEXT.md`), `~/.kowork` chỉ có code. Mở phiên dự án nào cũng chạy lệnh này trước.
 
 ## Tạo dự án
 `kowork new <tên> "<mô tả>" [local|<url-git-đầy-đủ>]` — bỏ trống ⇒ `<KOWORK_GIT_URL>/<tên>.git`.

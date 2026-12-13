@@ -107,7 +107,7 @@ run_checks() {
   same "$here" "$KOWORK_HOME" && ok "đang chạy bản đã cài" || bad "đang chạy bản ở $here, chưa cài vào $KOWORK_HOME — kowork install"
   ok "luật @ $(git -C "$KOWORK_HOME" log -1 --format='%h (%cs)' 2>/dev/null)"
   r="$(git -C "$KOWORK_HOME" remote get-url origin 2>/dev/null)"; [ -n "$r" ] && ok "nguồn cập nhật: $r" || warn "không có remote origin — kowork update không chạy được"
-  [ -x "$CORE/hooks/pre-commit" ] && ok "có _cowork-core/hooks/pre-commit" || bad "không có $CORE/hooks/pre-commit chạy được"
+  for k in pre-commit post-merge post-rewrite; do [ -x "$CORE/hooks/$k" ] && ok "có hook $k" || bad "không có $CORE/hooks/$k chạy được"; done
   [ "$(git -C "$KOWORK_HOME" config core.hooksPath 2>/dev/null)" = _cowork-core/hooks ] && ok "kowork: hook" \
     || { [ "$lam" = 1 ] && git -C "$KOWORK_HOME" config core.hooksPath _cowork-core/hooks && sua "kowork: core.hooksPath=_cowork-core/hooks" || bad "kowork: core.hooksPath chưa đặt"; }
   set_name "$KOWORK_HOME" kowork "$lam"

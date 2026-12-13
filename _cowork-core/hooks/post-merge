@@ -1,0 +1,6 @@
+#!/bin/bash
+# kowork — sau git pull / merge: quét các commit vừa kéo về (bí mật, người push chưa cài kowork). Chỉ cảnh báo.
+. "$(dirname "$(readlink -f "$0")")/kowork-scan.sh"
+git rev-parse -q --verify ORIG_HEAD >/dev/null || exit 0
+kw_scan_incoming "ORIG_HEAD..HEAD"
+exit 0

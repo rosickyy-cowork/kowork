@@ -4,6 +4,7 @@ Dự án cowork = repo git có `.kowork/` (AGENTS · STATE · FACTS · TODO · L
 `ME` = `git config user.name` = `<tác-nhân>@<máy>`, đặt trong từng repo (`kowork install` đặt). Làm việc với user (bí mật, xoá, việc phải hỏi): theo ngữ cảnh của máy `~/.config/kowork/CONTEXT.md`.
 
 ## Thay đổi gần đây
+- 2026-12-13 — **hook cảnh báo khi pull**: `post-merge` + `post-rewrite` quét commit vừa kéo về (bí mật, commit không dạng `[tác-nhân@máy]` = người push có thể chưa cài kowork) ⇒ CẢNH BÁO, báo user ngay. Bộ quét dùng chung `hooks/kowork-scan.sh`.
 - 2026-12-13 — **`kowork config`**: xem thiết lập + ngữ cảnh (không tham số), hoặc đổi (`--context`, `--git-url`…) sau khi cài; `install` chỉ còn cho lần cài đầu / sửa máy.
 - 2026-12-13 — **`~/.kowork` không nhận commit**: hook chặn commit trong bản kowork đã cài (bản phát hành); đổi kowork ⇒ sửa ở repo nguồn rồi phát hành. `kowork check` kiểm việc chặn này.
 - 2026-12-13 — **`kowork uninstall`**: không `--yes` ⇒ chỉ liệt kê; `--yes` ⇒ gỡ thiết lập trong repo + tệp của kowork, giữ dự án và ngữ cảnh (`--all` xoá cả ngữ cảnh).
@@ -13,7 +14,7 @@ Dự án cowork = repo git có `.kowork/` (AGENTS · STATE · FACTS · TODO · L
 - 2026-12-13 — **bỏ hết lối cũ**: kowork chỉ còn khung `.kowork/` (AGENTS · STATE · FACTS · TODO · LOG), luật `RULES.md`, ngữ cảnh `CONTEXT.md`, khuôn `template/`, skill `kowork-project`/`kowork-new`, tạo dự án bằng `kowork new`. Không còn tên cũ, liên kết tương thích, đọc cấu hình cũ hay mục "Chuyển tiếp". Mục mới "Khung và nội dung": đổi khung không đổi tên/nội dung riêng của dự án. Luật cũ (nhận/nhả qua nhánh) chỉ còn là lịch sử, không nằm trong repo này.
 
 ## 1. Mở phiên
-`kowork update` → `git config user.name` = `ME` (sai/trống ⇒ dừng, báo user) → `git status` sạch (lạ ⇒ dừng, hỏi user) → `git pull --ff-only` (lỗi ⇒ dừng, báo user) → đọc `.kowork/STATE.md` + 3 mục cuối `LOG.md`.
+`kowork update` → `git config user.name` = `ME` (sai/trống ⇒ dừng, báo user) → `git status` sạch (lạ ⇒ dừng, hỏi user) → `git pull --ff-only` (lỗi ⇒ dừng, báo user; in **kowork CẢNH BÁO** ⇒ báo user ngay) → đọc `.kowork/STATE.md` + 3 mục cuối `LOG.md`.
 
 ## 2. Mỗi việc một commit, push ngay
 Kiểm bằng lệnh thật → STATE nếu đổi (Đang làm · Bước tiếp) → thêm 1 mục cuối LOG → `git add -A` → `git status --short` (chỉ file của việc này) → `git commit -m "[ME] <việc>"` → `git push` ngay, không gom.

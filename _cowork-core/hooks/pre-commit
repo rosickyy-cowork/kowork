@@ -19,30 +19,19 @@ fi
 # KOWORK_SCAN_ALL=1 ⇒ quét MỌI file git đang theo dõi (kowork adopt dùng trước khi áp cho repo có sẵn).
 if [ -n "${KOWORK_SCAN_ALL:-}" ]; then files="$(git ls-files)"; else files="$(git diff --cached --name-only --diff-filter=ACMR)"; fi
 
+. "$(dirname "$(readlink -f "$0")")/kowork-scan.sh"
+
 # 1. Đường dẫn không bao giờ được vào git (kể cả khi bị git add -f)
 while IFS= read -r f; do
   [ -z "$f" ] && continue
-  case "$f" in
-    .kowork/private/*) say "file nhạy cảm (.kowork/private/): $f" ;;
-    .env|.env.*|*/.env|*/.env.*)        say "file .env: $f" ;;
-    secrets/*|*/secrets/*)              say "thư mục secrets/: $f" ;;
-    *.key|*.pem|*.p12|*.pfx|*.kdbx)     say "file khoá/chứng chỉ: $f" ;;
-    *id_rsa*|*id_ed25519*|*id_ecdsa*)   say "khoá SSH: $f" ;;
-  esac
+  r="$(kw_path_reason "$f")"; [ -n "$r" ] && say "$r: $f"
 done <<< "$files"
 
 # 2. Nội dung trông giống bí mật trong file sắp commit (bỏ qua chính thư mục hook)
-pat='-----BEGIN [A-Z ]*PRIVATE KEY-----'
-pat+='|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}'
-pat+='|sk-(ant-)?[A-Za-z0-9_-]{30,}|xox[abpr]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}'
-pat+='|discord(app)?\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]{20,}'
-pat+='|[0-9]{8,10}:[A-Za-z0-9_-]{35}'
-pat+='|(password|passwd|pwd|secret|token|api[_-]?key)[[:space:]]*[=:][[:space:]]*["'"'"']?[A-Za-z0-9_+/=-]{16,}'
-# Chỉ in tên file + số dòng, KHÔNG in nội dung (tránh lộ bí mật ra log).
 while IFS= read -r f; do
   [ -z "$f" ] && continue
-  case "$f" in hooks/*) continue ;; esac
-  lines="$(git show ":$f" 2>/dev/null | grep -Ein -- "$pat" | cut -d: -f1 | tr '\n' ' ')"
+  kw_skip "$f" && continue
+  lines="$(git show ":$f" 2>/dev/null | grep -Ein -- "$KW_PAT" | cut -d: -f1 | tr '\n' ' ')"
   [ -n "$lines" ] && say "trông giống bí mật: $f — dòng $lines"
 done <<< "$files"
 

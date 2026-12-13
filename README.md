@@ -30,6 +30,11 @@ git clone https://github.com/rosickyy-cowork/kowork.git ~/.kowork      # repo c�
 - **Máy chủ git nào cũng được** — `--git-url` là tiền tố nơi lưu: `git@github.com:org` · `git@gitlab.com:nhom` · `ssh://git@host:2222/org` · `local`. Dự án `x` ⇒ `<tiền-tố>/x.git`.
 - Tuỳ chọn khác: `--git-host <Host>` (tên Host trong `~/.ssh/config` dùng thay máy chủ của `--git-url` — **chỉ khi máy có Host đó**, không có ⇒ dùng máy chủ trong URL) · `--git-user <tài-khoản>` (kiểm lời chào ssh) · `--git-key <khoá-ssh>` (dùng khi đi thẳng tới máy chủ trong URL: đặt `core.sshCommand`, **không cần `~/.ssh/config`**) · `--git-token-file <file>` (tự tạo repo — hiện máy chủ GitHub) · `--projects <thư-mục>` (mặc định `~/projects`) · `--email`. Chạy lại bao nhiêu lần cũng được; không sudo, không đụng git global, không ghi đè tên tác nhân khác.
 
+
+## Xem / đổi thiết lập
+`kowork config` — chỉ **xem**: thiết lập máy (tên tác nhân, nơi lưu, khoá, token…) và ngữ cảnh (có/chưa, số dòng). Không ghi gì.
+`kowork config --<tuỳ chọn> <giá trị>` — đổi, cùng tuỳ chọn như `install` (không truyền = giữ nguyên), rồi kiểm và đặt lại hook/tên commit cho các dự án. Vd: `kowork config --context <file|"chữ">` (đã có nội dung khác ⇒ hỏi trước khi ghi đè), `kowork config --git-url git@gitlab.com:nhom`.
+`install` chỉ cần cho lần cài đầu (hoặc sửa máy khi `check` báo lỗi).
 ## Cập nhật luật
 `~/.kowork` là **bản phát hành**: hook chặn mọi commit ở đó (sửa ở repo nguồn rồi phát hành). `kowork update` — pull `~/.kowork`, in commit mới + dòng "Thay đổi gần đây" của RULES, kiểm lại máy. Có sửa chưa commit / không pull được ⇒ dừng. **Không đụng thiết lập của máy**: mọi thứ của máy nằm ở `~/.config/kowork/` (`config`, `CONTEXT.md`), `~/.kowork` chỉ có code. Mở phiên dự án nào cũng chạy lệnh này trước.
 

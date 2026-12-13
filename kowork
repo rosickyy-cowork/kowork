@@ -8,6 +8,7 @@
 # LỆNH
 #   kowork install [tuỳ chọn]   cài/sửa máy: ~/.kowork, lệnh ~/.local/bin/kowork, cấu hình ~/.config/kowork/config,
 #                               hook + tên commit (+ khoá ssh) cho mọi repo cowork, ngữ cảnh ~/.config/kowork/CONTEXT.md
+#   kowork config [tuỳ chọn]    không tham số ⇒ chỉ XEM thiết lập + ngữ cảnh; có tham số (như install) ⇒ đổi rồi kiểm/đặt lại
 #   kowork update               cập nhật luật: pull ~/.kowork, in thay đổi, kiểm lại máy
 #   kowork new <tên> "<mô tả>" [local|<url-git-đầy-đủ>]   tạo dự án (bỏ trống ⇒ <KOWORK_GIT_URL>/<tên>.git)
 #   kowork adopt [<thư-mục>] ["<mô tả>"]   áp kowork cho repo git có sẵn (thêm khung, không đổi nội dung)
@@ -15,7 +16,7 @@
 #   kowork check                chỉ kiểm, không ghi gì
 #   kowork uninstall [--yes] [--all]   gỡ khỏi máy: không --yes ⇒ chỉ liệt kê; --all ⇒ xoá cả ngữ cảnh
 #
-# TUỲ CHỌN install (ghi vào cấu hình; bỏ trống = giữ giá trị cũ)
+# TUỲ CHỌN install / config (ghi vào cấu hình; bỏ trống = giữ giá trị cũ)
 #   --agent <tác-nhân>@<máy> (bắt buộc lần đầu) · --email <email> · --projects <thư-mục> (mặc định ~/projects)
 #   --context <file|"chữ">     ngữ cảnh của máy: CHÉP nội dung (file hoặc chữ) vào ~/.config/kowork/CONTEXT.md;
 #                               đã có nội dung khác ⇒ cảnh báo + hỏi ghi đè (không terminal ⇒ cần --yes)
@@ -128,7 +129,7 @@ run_checks() {
   done
   if [ -n "$CTX_ARG" ]; then ctx_write "$lam"
   elif [ -s "$KOWORK_CTX" ]; then ok "ngữ cảnh: $(tilde "$KOWORK_CTX") ($(wc -l < "$KOWORK_CTX") dòng)"
-  else warn "chưa có ngữ cảnh — kowork install --context <file|\"chữ\"> (mẫu: $(tilde "$CORE")/CONTEXT.example.md)"; fi
+  else warn "chưa có ngữ cảnh — kowork config --context <file|\"chữ\"> (mẫu: $(tilde "$CORE")/CONTEXT.example.md)"; fi
 
   echo "== Nơi lưu dự án + truy cập git"
   if [ -n "$KOWORK_GIT_KEY" ]; then
@@ -201,7 +202,7 @@ ctx_write() {
   else printf '%s\n' "$v" > "$new"; src="chữ (${#v} ký tự)"; fi
   [ -s "$new" ] || { bad "--context: nội dung trống"; rm -f "$new"; return; }
   if [ -f "$KOWORK_CTX" ] && cmp -s "$new" "$KOWORK_CTX"; then ok "ngữ cảnh: $(tilde "$KOWORK_CTX") đã đúng nội dung $src"; rm -f "$new"; return; fi
-  if [ "$lam" != 1 ]; then warn "ngữ cảnh: $(tilde "$KOWORK_CTX") khác $src — kowork install để ghi"; rm -f "$new"; return; fi
+  if [ "$lam" != 1 ]; then warn "ngữ cảnh: $(tilde "$KOWORK_CTX") khác $src — kowork config --context … để ghi"; rm -f "$new"; return; fi
   if [ -s "$KOWORK_CTX" ]; then
     warn "ngữ cảnh: $(tilde "$KOWORK_CTX") ĐÃ CÓ nội dung ($(wc -l < "$KOWORK_CTX") dòng) khác $src — ghi đè sẽ MẤT nội dung cũ:"
     diff -u --label "đang có" --label "mới" "$KOWORK_CTX" "$new" | sed -n '3,14p' | sed 's/^/          /'
@@ -229,7 +230,7 @@ check_git_access() {   # $1 URL — ssh -T, đọc tài khoản trong lời chà
     return 1
   fi
   if [ -z "$KOWORK_GIT_USER" ] || [ "$KOWORK_GIT_USER" = '*' ] || [ "$u" = "$KOWORK_GIT_USER" ]; then ok "ssh $h → tài khoản $u"
-  else warn "ssh $h vào bằng '$u', không phải '$KOWORK_GIT_USER' (đúng ⇒ kowork install --git-user $u)"; fi
+  else warn "ssh $h vào bằng '$u', không phải '$KOWORK_GIT_USER' (đúng ⇒ kowork config --git-user $u)"; fi
 }
 set_sshcmd() {   # $1 repo · $2 nhãn · $3 lam — có KOWORK_GIT_KEY ⇒ repo có remote ssh cùng máy chủ với KOWORK_GIT_URL dùng khoá đó
   [ -n "$KOWORK_GIT_KEY" ] || return 0
@@ -410,7 +411,7 @@ cmd_new() {
   [ -e "$dest" ] && { echo "Đã tồn tại: $dest"; exit 1; }
   if [ -z "$where" ]; then
     case "$KOWORK_GIT_URL" in
-      "") echo "Chưa khai nơi lưu mặc định ⇒ ghi rõ: kowork new $name \"$desc\" <url-git>|local (hoặc kowork install --git-url <tiền-tố>)"; exit 1 ;;
+      "") echo "Chưa khai nơi lưu mặc định ⇒ ghi rõ: kowork new $name \"$desc\" <url-git>|local (hoặc kowork config --git-url <tiền-tố>)"; exit 1 ;;
       local) where=local ;;
       *) where="$KOWORK_GIT_URL/$name.git" ;;
     esac
@@ -509,10 +510,28 @@ _github_protect() {
   else echo "Bảo vệ main: không bật được (HTTP $code) — token cần Administration R/W; bỏ qua."; return 1; fi
 }
 
+# ---------- config (xem) ----------
+cmd_config_show() {
+  load
+  [ -r "$KOWORK_CONFIG_FILE" ] || { echo "Chưa có cấu hình ($(tilde "$KOWORK_CONFIG_FILE")) ⇒ kowork install --agent <tác-nhân>@<máy>"; exit 1; }
+  local k v
+  echo "== Thiết lập máy — $(tilde "$KOWORK_CONFIG_FILE")"
+  for k in $KOWORK_KEYS; do v="${!k:-}"; [[ "$v" == "$HOME"* ]] && v="~${v#"$HOME"}"; printf '  %-22s %s\n' "${k#KOWORK_}" "${v:-—}"; done
+  echo "== Ngữ cảnh — $(tilde "$KOWORK_CTX")"
+  if [ -s "$KOWORK_CTX" ]; then echo "  có, $(wc -l < "$KOWORK_CTX") dòng — dòng đầu: $(head -1 "$KOWORK_CTX" | cut -c1-80)"
+  else echo "  chưa có — kowork config --context <file|\"chữ\">"; fi
+  echo "== kowork — $(tilde "$KOWORK_HOME") @ $(git -C "$KOWORK_HOME" log -1 --format='%h (%cs)' 2>/dev/null)"
+  echo "Đổi: kowork config --<tuỳ chọn> <giá trị> (kowork help). Kiểm toàn bộ: kowork check."
+}
+
 # ---------- chọn lệnh ----------
 cmd="${1:-help}"; [ $# -gt 0 ] && shift
 case "$cmd" in
   install) parse_flags "$@"; load; self_install "$@"; run_checks 1; [ $loi -eq 0 ] ;;
+  config)  if [ $# -eq 0 ]; then cmd_config_show
+           else parse_flags "$@"; load
+             same "$here" "$KOWORK_HOME" && [ -r "$KOWORK_CONFIG_FILE" ] || { echo "Chưa cài kowork ⇒ cài trước: git clone <url-kowork> ~/.kowork && ~/.kowork/kowork install --agent <tác-nhân>@<máy>"; exit 1; }
+             run_checks 1; [ $loi -eq 0 ]; fi ;;
   check)   [ $# -eq 0 ] || parse_flags "$@"; load; run_checks 0; [ $loi -eq 0 ] ;;
   update)  cmd_update ;;
   new)     cmd_new "$@" ;;

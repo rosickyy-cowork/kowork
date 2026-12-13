@@ -1,7 +1,8 @@
 <!--
 VÍ DỤ ngữ cảnh của máy — chép ra, sửa thành của bạn:
-  kowork install --context <file của bạn>      # chép nội dung file vào ~/.config/kowork/CONTEXT.md
-  kowork install --context "Trả lời tiếng Việt. ..."   # hoặc truyền thẳng chữ
+  kowork config --context <file của bạn>       # chép nội dung file vào ~/.config/kowork/CONTEXT.md
+  kowork config --context "Trả lời tiếng Việt. ..."    # hoặc truyền thẳng chữ
+  (lúc cài lần đầu: kowork install --agent … --context … cũng được)
 Đã có nội dung khác ⇒ kowork hỏi trước khi ghi đè (không terminal ⇒ cần --yes). Sửa tay ~/.config/kowork/CONTEXT.md cũng được.
 Mọi dự án đọc ~/.config/kowork/CONTEXT.md (CLAUDE.md của dự án import đường này). kowork update không bao giờ đụng file này.
 
@@ -9,7 +10,7 @@ Ngữ cảnh khác luật: RULES.md là luật chung (ai dùng kowork cũng như
 bạn là ai, máy nào, việc gì phải hỏi. Vì vậy nó không nằm trong kowork.
 • Giữ ngắn: tác nhân đọc file này mỗi phiên. Chỉ ghi điều dùng cho MỌI dự án; việc của một dự án ⇒ AGENTS.md của dự án đó.
 • Không ghi bí mật: chỉ *tên · nơi lưu · dùng làm gì · hạn*.
-• Nhiều máy: để bản gốc trong một repo git riêng của bạn; sửa xong ⇒ mỗi máy `git pull` rồi `kowork install --context <file>` để chép lại.
+• Nhiều máy: để bản gốc trong một repo git riêng của bạn; sửa xong ⇒ mỗi máy `git pull` rồi `kowork config --context <file>` để chép lại.
 • Phần trong <...> là chỗ điền; xoá các khối chú thích này khi xong.
 -->
 # CONTEXT — làm việc với user (mọi tác nhân, mọi máy, mọi dự án)

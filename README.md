@@ -20,7 +20,7 @@ kowork/
 git clone https://github.com/rosickyy-cowork/kowork.git ~/.kowork      # repo công khai, không cần tài khoản
 ~/.kowork/kowork install --agent <tác-nhân>@<máy> --context <file|"chữ"> [--git-url <nơi-lưu-dự-án-mới>]
 ```
-- **Tối thiểu:** `--agent` + `--context`. `--git-url` và token chỉ cần khi máy **tạo** dự án; máy chỉ **tham gia** dự án có sẵn thì không (xem "Tham gia dự án").
+- **Tối thiểu:** không cần tham số nào — thiếu `--agent` vẫn cài phần máy (kowork, lệnh, khoá ký, cấu hình) nhưng **chưa đặt gì cho dự án**; lệnh nào cần tên (`kowork` trong dự án, `new`, `join`, `adopt`, `signers`) sẽ báo và chỉ cách đặt: `kowork config --agent <tác-nhân>@<máy>`, hoặc thêm dòng `KOWORK_AGENT=<tác-nhân>@<máy>` vào `~/.config/kowork/config` rồi `kowork install`. Nên có: `--agent` + `--context`. `--git-url` và token chỉ cần khi máy **tạo** dự án; máy chỉ **tham gia** dự án có sẵn thì không (xem "Tham gia dự án").
 - **Tên tác nhân** phải phân biệt được giữa mọi người cùng làm (nó nằm trong mỗi commit): vd `claude@may-cua-an`.
 - **Ngữ cảnh của máy**: **một file duy nhất** `~/.config/kowork/CONTEXT.md` (quyền 600) — mô tả bạn: ngôn ngữ, bí mật để đâu, việc phải hỏi, bản đồ máy, nơi đặt repo. Mẫu: `_cowork-core/CONTEXT.example.md`.
   - `--context <file>` hoặc `--context "<chữ>"` ⇒ **chép nội dung** vào file đó (không liên kết). Đường dẫn không tồn tại ⇒ báo lỗi, không coi là chữ.
@@ -28,7 +28,7 @@ git clone https://github.com/rosickyy-cowork/kowork.git ~/.kowork      # repo c�
 - Clone chỗ khác cũng được: `install` tự cài vào **`~/.kowork`** (chỗ cố định mọi dự án trỏ tới), bản tải về xoá được.
 - `install` tạo: cấu hình `~/.config/kowork/config` (không bí mật) · lệnh `~/.local/bin/kowork` · hook + tên commit (+ khoá ssh) cho mọi repo cowork trong thư mục dự án · liên kết ngữ cảnh. Commit thử token giả phải bị hook chặn.
 - **Máy chủ git nào cũng được** — `--git-url` là tiền tố nơi lưu: `git@github.com:org` · `git@gitlab.com:nhom` · `ssh://git@host:2222/org` · `local`. Dự án `x` ⇒ `<tiền-tố>/x.git`.
-- Tuỳ chọn khác: `--git-host <Host>` (tên Host trong `~/.ssh/config` dùng thay máy chủ của `--git-url` — **chỉ khi máy có Host đó**, không có ⇒ dùng máy chủ trong URL) · `--git-user <tài-khoản>` (kiểm lời chào ssh) · `--git-key <khoá-ssh>` (dùng khi đi thẳng tới máy chủ trong URL: đặt `core.sshCommand`, **không cần `~/.ssh/config`**) · `--git-token-file <file>` (tự tạo repo — hiện máy chủ GitHub) · `--projects <thư-mục>` (mặc định `~/projects`) · `--email`. Chạy lại bao nhiêu lần cũng được; không sudo, không đụng git global, không ghi đè tên tác nhân khác.
+- Tuỳ chọn khác: `--git-host <Host>` (tên Host trong `~/.ssh/config` dùng thay máy chủ của `--git-url` — **chỉ khi máy có Host đó**, không có ⇒ dùng máy chủ trong URL) · `--git-user <tài-khoản>` (kiểm lời chào ssh) · `--git-key <khoá-ssh>` (dùng khi đi thẳng tới máy chủ trong URL: đặt `core.sshCommand`, **không cần `~/.ssh/config`**) · `--git-token-file <file>` (tự tạo repo — hiện máy chủ GitHub) · `--projects <thư-mục>` (chỗ mặc định cho `new`/`join`, mặc định `~/projects` — dự án ở chỗ khác vẫn dùng được: gõ `kowork` trong đó) · `--email`. Chạy lại bao nhiêu lần cũng được; không sudo, không đụng git global, không ghi đè tên tác nhân khác.
 
 
 ## Xem / đổi thiết lập

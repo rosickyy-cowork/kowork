@@ -35,15 +35,23 @@ cowork_load_config() {
   done
   [ -n "${KOWORK_PROJECTS:-}" ] || { KOWORK_PROJECTS="$HOME/projects"; KOWORK_SRC[KOWORK_PROJECTS]="mặc định"; }
   if [ -n "${KOWORK_AGENT:-}" ] && [ -z "${KOWORK_EMAIL:-}" ]; then KOWORK_EMAIL="$KOWORK_AGENT.local"; KOWORK_SRC[KOWORK_EMAIL]="mặc định"; fi
-  for k in KOWORK_GIT_URL KOWORK_GIT_HOST KOWORK_GIT_USER KOWORK_GIT_KEY KOWORK_GIT_TOKEN_FILE; do printf -v "$k" '%s' "${!k:-}"; done
+  for k in KOWORK_AGENT KOWORK_EMAIL KOWORK_GIT_URL KOWORK_GIT_HOST KOWORK_GIT_USER KOWORK_GIT_KEY KOWORK_GIT_TOKEN_FILE; do printf -v "$k" '%s' "${!k:-}"; done
   KOWORK_PROJECTS="${KOWORK_PROJECTS%/}"; KOWORK_GIT_URL="${KOWORK_GIT_URL%/}"
 }
 
+# Hướng dẫn đặt tên tác nhân ($1 = câu mở đầu).
+agent_help() {
+  local f="${KOWORK_CONFIG_FILE/#$HOME/\~}"
+  echo "$1 — tên dạng <tác-nhân>@<máy>, chữ thường + số + gạch (vd claude@macmini, codex@laptop)."
+  echo "  Đặt bằng lệnh:  kowork config --agent <tác-nhân>@<máy>"
+  echo "  Hoặc sửa file $f — thêm/sửa dòng:  KOWORK_AGENT=<tác-nhân>@<máy>   rồi chạy: kowork install"
+  echo "  (Đặt xong: đứng trong dự án gõ kowork để đặt cho dự án đó.)"
+}
 # Kiểm giá trị; in lỗi, trả 1 nếu sai.
 cowork_validate() {
   local e=0
-  if [ -z "${KOWORK_AGENT:-}" ]; then echo "Chưa khai báo tên tác nhân: chạy kowork install --agent <tác-nhân>@<máy>"; e=1
-  elif ! [[ "$KOWORK_AGENT" =~ ^[a-z0-9-]+@[a-z0-9-]+$ ]]; then echo "KOWORK_AGENT sai dạng: $KOWORK_AGENT (cần <tác-nhân>@<máy>, chữ thường)"; e=1; fi
+  if [ -z "${KOWORK_AGENT:-}" ]; then agent_help "Chưa có tên tác nhân"; e=1
+  elif ! [[ "$KOWORK_AGENT" =~ ^[a-z0-9-]+@[a-z0-9-]+$ ]]; then agent_help "Tên tác nhân sai dạng: '$KOWORK_AGENT'"; e=1; fi
   case "$KOWORK_GIT_URL" in ""|local|*://*|*@*:*|/*) ;; *) echo "KOWORK_GIT_URL sai: $KOWORK_GIT_URL (vd git@gitlab.com:nhom · ssh://git@host:2222/org · local)"; e=1 ;; esac
   return $e
 }

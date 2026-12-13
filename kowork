@@ -97,7 +97,11 @@ run_checks() {
   local lam=$1 k m hp r t
   echo "== Cấu hình máy ($KOWORK_CONFIG_FILE)"
   for k in $KOWORK_KEYS; do printf '  %-18s %-45s (%s)\n' "$k" "${!k:-—}" "${KOWORK_SRC[$k]:-chưa có}"; done
-  if ! cowork_validate >/dev/null; then cowork_validate | sed 's/^/  LỖI   /'; echo "== Dừng: sửa cấu hình trước."; exit 1; fi
+  NO_AGENT=0
+  if [ -z "${KOWORK_AGENT:-}" ]; then   # cài vẫn được; dự án đặt sau khi có tên
+    NO_AGENT=1; KOWORK_AGENT=t@t cowork_validate >/dev/null || { KOWORK_AGENT=t@t cowork_validate | sed 's/^/  LỖI   /'; echo "== Dừng: sửa cấu hình trước."; exit 1; }
+    warn "chưa có tên tác nhân ⇒ chưa đặt gì cho dự án (commit cần tên):"; agent_help "Chưa có tên tác nhân" | sed 's/^/          /'
+  elif ! cowork_validate >/dev/null; then cowork_validate | sed 's/^/  LỖI   /'; echo "== Dừng: sửa cấu hình trước."; exit 1; fi
   if grep -q '^KOWORK_CONTEXT=' "$KOWORK_CONFIG_FILE" 2>/dev/null; then   # khoá cũ: ngữ cảnh nay là file, không cấu hình
     sed -i '/^KOWORK_CONTEXT=/d' "$KOWORK_CONFIG_FILE" && sua "cấu hình: bỏ khoá cũ KOWORK_CONTEXT (ngữ cảnh nằm ở $(tilde "$KOWORK_CTX"))"; fi
   local want; want="$(cowork_config_text)"
@@ -184,7 +188,8 @@ run_checks() {
 
   echo "== Dự án kowork của máy ($(tilde "$KOWORK_REPOS") + quét $(tilde "$KOWORK_PROJECTS"))"
   local repos d; mapfile -t repos < <(repo_list)
-  [ ${#repos[@]} -eq 0 ] && warn "chưa có dự án nào — kowork new / join, hoặc gõ kowork trong dự án đã clone"
+  [ "$NO_AGENT" = 1 ] && { echo "  (bỏ qua — chưa có tên tác nhân, xem CHÚ Ý ở trên)"; repos=(); }
+  [ "$NO_AGENT" = 0 ] && [ ${#repos[@]} -eq 0 ] && warn "chưa có dự án nào — kowork new / join, hoặc gõ kowork trong dự án đã clone"
   for r in "${repos[@]}"; do
     t="$(basename "$r")"
     if [ ! -e "$r/.kowork/STATE.md" ] && [ ! -e "$r/.cowork/STATE.md" ]; then
@@ -351,7 +356,9 @@ setup_repo() {   # $1 repo — đặt kowork cho clone CÓ SẴN (ở đâu cũn
 cmd_tai_cho() {   # kowork (không tham số) trong dự án: chưa đặt ⇒ đặt; rồi check
   load
   local r; r="$(proj_root)" || exit 1
-  if ! same "$here" "$KOWORK_HOME" || [ ! -r "$KOWORK_CONFIG_FILE" ] || ! cowork_validate >/dev/null || [ ! -r "$KOWORK_SIGN_KEY" ]; then
+  if same "$here" "$KOWORK_HOME" && [ -r "$KOWORK_CONFIG_FILE" ] && ! cowork_validate >/dev/null; then
+    cowork_validate; echo; cmd_check "$r"; fi   # đã cài, thiếu/sai tên ⇒ hướng dẫn, vẫn kiểm (chỉ đọc)
+  if ! same "$here" "$KOWORK_HOME" || [ ! -r "$KOWORK_CONFIG_FILE" ] || [ ! -r "$KOWORK_SIGN_KEY" ]; then
     echo "Máy này chưa cài kowork ⇒ cài (chạy NGAY trong dự án này ⇒ đặt luôn cho nó):"
     echo "  git clone <url-kowork> ~/.kowork && ~/.kowork/kowork install --agent <tác-nhân>@<máy>"; exit 1
   fi
@@ -805,6 +812,7 @@ cmd_audit() {
   [ $loi -eq 0 ]
 }
 audit_resolve() {   # --huy <mã> | --da-xem <mã> "<lý do>" — user đã quyết; ghi .kowork/da-xem + LOG, commit + push
+  cowork_validate || exit 1
   local mode="$1" h="${2:-}" why="${3:-}" c f=".kowork/da-xem"
   [ -n "$h" ] || { echo 'Dùng: kowork audit --huy <mã> | --da-xem <mã> "<lý do>"'; exit 2; }
   c="$(git rev-parse -q --verify "$h^{commit}")" || { echo "Không có commit $h (git pull --ff-only trước?)"; exit 1; }
@@ -846,7 +854,7 @@ if [ -z "$cmd" ]; then proj_root >/dev/null 2>&1 && cmd=tai-cho || cmd=help; fi
 KW_SIGNERS_REL=.kowork/allowed_signers
 case "$cmd" in
   install) parse_flags "$@"; load; self_install "$@"; run_checks 1
-           if r_cho="$(proj_root 2>/dev/null)" && ! repo_ready "$r_cho"; then echo "== Đặt kowork cho dự án đang đứng ($(tilde "$r_cho"))"; setup_repo "$r_cho"; fi
+           if [ "${NO_AGENT:-0}" = 0 ] && r_cho="$(proj_root 2>/dev/null)" && ! repo_ready "$r_cho"; then echo "== Đặt kowork cho dự án đang đứng ($(tilde "$r_cho"))"; setup_repo "$r_cho"; fi
            [ $loi -eq 0 ] ;;
   config)  if [ $# -eq 0 ]; then cmd_config_show
            else parse_flags "$@"; load

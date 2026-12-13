@@ -4,6 +4,7 @@ Dự án cowork = repo git có `.kowork/` (AGENTS · STATE · FACTS · TODO · L
 `ME` = `git config user.name` = `<tác-nhân>@<máy>`, đặt trong từng repo (`kowork install` đặt). Làm việc với user (bí mật, xoá, việc phải hỏi): theo ngữ cảnh của máy `~/.config/kowork/CONTEXT.md`.
 
 ## Thay đổi gần đây
+- 2026-12-13 — **cài không cần `--agent`**: thiếu tên tác nhân vẫn cài phần máy; dự án chưa đặt. Lệnh cần tên báo + hướng dẫn: `kowork config --agent <tác-nhân>@<máy>` hoặc sửa `~/.config/kowork/config` (`KOWORK_AGENT=…`) rồi `kowork install`. `kowork check` (chỉ đọc) vẫn chạy.
 - 2026-12-13 — **dự án ở đâu cũng được**: máy nhớ danh sách dự án `~/.config/kowork/repos` (new/join/adopt ghi); `doctor`/`install` kiểm theo danh sách (+ quét thư mục mặc định). **Đã clone sẵn ở bất cứ đâu ⇒ `cd` vào, gõ `kowork`**: máy chưa đặt cho dự án ⇒ tự đặt hook, tên commit (tên cá nhân ⇒ đổi thành `<tác-nhân>@<máy>`), ký, ghi danh sách, in dòng khoá; rồi `check`. `install` chạy trong dự án ⇒ đặt luôn dự án đó. Clone đứng tên **tác nhân khác** ⇒ không đụng, chỉ báo.
 - 2026-12-13 — **khoá ssh khai báo đúng chỗ**: `--git-key` chỉ dùng cho repo cùng máy chủ **và** cùng nhóm/org với `--git-url` (trước đây: mọi repo cùng máy chủ ⇒ repo org khác push lỗi "Repository not found"). Repo lỡ bị gắn ⇒ `doctor` báo, `install` gỡ.
 - 2026-12-13 — **file giữ chỗ / file mẫu**: `.gitkeep`, `.keep`, `.env.example|.sample|.template|.dist` không bị chặn theo **tên** (kể cả trong `secrets/`); **nội dung** vẫn bị quét như mọi file. Giá trị mẫu trong file mẫu nên viết `<điền …>` để không giống bí mật thật.

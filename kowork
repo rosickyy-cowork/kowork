@@ -13,9 +13,10 @@
 #   kowork new <tên> "<mô tả>" [local|<url-git-đầy-đủ>]   tạo dự án (bỏ trống ⇒ <KOWORK_GIT_URL>/<tên>.git)
 #   kowork adopt [<thư-mục>] ["<mô tả>"]   áp kowork cho repo git có sẵn (thêm khung, không đổi nội dung)
 #   kowork join <url-git>       tham gia dự án có sẵn: clone vào thư mục dự án + hook + tên commit (chỉ cần quyền vào repo đó)
+#   kowork  (không tham số, đứng trong dự án đã clone — ở bất cứ đâu): máy chưa đặt cho dự án này ⇒ ĐẶT (hook, tên commit,
+#                               ký, ghi vào danh sách dự án của máy, in dòng khoá nếu chưa được thêm); rồi kowork check
 #   kowork check [<dự-án>]      kiểm DỰ ÁN (mặc định: dự án đang đứng): có phải kowork không; có commit nào KHÔNG đến từ máy
 #                               đã cài kowork (không ký / khoá lạ / mạo tên) — gồm cả commit trên máy chủ chưa kéo về. Không ghi gì.
-#   kowork  (không tham số, đứng trong dự án) = kowork check
 #   kowork doctor               kiểm MÁY: cấu hình, công cụ, bản kowork, hook, khoá ký, ngữ cảnh, truy cập git, repo trên máy. Không ghi gì.
 #   kowork audit [<dự-án>]      như check + thiết lập của dự án trên máy này (hook, tên commit, ký, cách ly)
 #   kowork audit --huy <mã>     user quyết HUỶ commit lạ: git revert + ghi .kowork/da-xem + LOG, commit + push
@@ -181,11 +182,17 @@ run_checks() {
     fi
   fi
 
-  echo "== Repo cowork trong $KOWORK_PROJECTS"
-  local repos d; mapfile -t repos < <(find -L "$KOWORK_PROJECTS" -maxdepth 3 \( -path '*/.kowork/STATE.md' -o -path '*/.cowork/STATE.md' \) 2>/dev/null | sed -E 's#/\.[ck]owork/STATE\.md$##' | sort -u)
-  [ ${#repos[@]} -eq 0 ] && warn "chưa có repo nào có .kowork/STATE.md"
+  echo "== Dự án kowork của máy ($(tilde "$KOWORK_REPOS") + quét $(tilde "$KOWORK_PROJECTS"))"
+  local repos d; mapfile -t repos < <(repo_list)
+  [ ${#repos[@]} -eq 0 ] && warn "chưa có dự án nào — kowork new / join, hoặc gõ kowork trong dự án đã clone"
   for r in "${repos[@]}"; do
     t="$(basename "$r")"
+    if [ ! -e "$r/.kowork/STATE.md" ] && [ ! -e "$r/.cowork/STATE.md" ]; then
+      if [ "$lam" = 1 ]; then repo_unregister "$r" && sua "$t: bỏ khỏi danh sách ($(tilde "$r") không còn là dự án kowork / đã xoá)"
+      else warn "$t: $(tilde "$r") không còn là dự án kowork / đã xoá — kowork install để bỏ khỏi danh sách"; fi
+      continue
+    fi
+    [ "$lam" = 1 ] && repo_register "$r"
     [ -d "$r/.git" ] || { bad "$t: không phải repo git"; continue; }
     hp="$(git -C "$r" config --local core.hooksPath)"
     if [ "$hp" = "$HOOKS" ]; then ok "$t: hook"
@@ -287,9 +294,17 @@ set_name() {   # $1 repo · $2 nhãn · $3 lam — đặt tên commit nếu tr�
   else warn "$2: user.name=$n (không phải $KOWORK_AGENT) — không ghi đè"; fi
 }
 
+set_name_own() {   # $1 repo · $2 nhãn — clone máy này nhận làm: trống / tên cá nhân (không dạng x@y) ⇒ đặt tên tác nhân
+  local n; n="$(git -C "$1" config --local user.name)"
+  if [ -n "$n" ] && [ "$n" != "$KOWORK_AGENT" ] && ! [[ "$n" =~ ^[a-z0-9-]+@[a-z0-9-]+$ ]]; then   # ký bằng khoá máy phải đứng tên tác nhân
+    git -C "$1" config user.name "$KOWORK_AGENT"; git -C "$1" config user.email "$KOWORK_EMAIL"; sua "$2: user.name '$n' → $KOWORK_AGENT"
+  else set_name "$1" "$2" 1; fi
+}
 set_sign() {   # $1 repo · $2 nhãn · $3 lam — ký commit bằng khoá máy; dự án đã bật ký ⇒ báo khoá máy có trong danh sách chưa; cách ly
-  local r="$1" t="$2" cur want=0
+  local r="$1" t="$2" cur want=0 n
   [ -r "$KOWORK_SIGN_KEY" ] || return 0
+  n="$(git -C "$r" config --local user.name)"
+  [ -n "$n" ] && [ "$n" != "$KOWORK_AGENT" ] && return 0   # repo đứng tên người/tác nhân khác ⇒ không ký thay (set_name đã báo)
   [ "$(git -C "$r" config --local gpg.format)" = ssh ] && [ "$(git -C "$r" config --local user.signingkey)" = "$KOWORK_SIGN_KEY" ] \
     && [ "$(git -C "$r" config --local --bool commit.gpgsign)" = true ] && want=1
   if [ $want = 1 ]; then ok "$t: ký commit"
@@ -301,6 +316,47 @@ set_sign() {   # $1 repo · $2 nhãn · $3 lam — ký commit bằng khoá máy;
   else warn "$t: dự án chưa bật ký commit — chủ dự án: cd $r && kowork signers init"; fi
   local con; con="$(cd "$r" && . "$CORE/hooks/kowork-scan.sh" && kw_quarantine HEAD)" \
     && bad "$t: đang CÁCH LY — commit lạ chưa xử lý: $(tr '\n' ' ' <<< "$con")⇒ cd $r && kowork audit (báo user)"
+}
+
+# ---------- danh sách dự án của máy ----------
+repo_list() {   # đã ghi ∪ quét KOWORK_PROJECTS — đường dẫn thật, không trùng
+  { [ -r "$KOWORK_REPOS" ] && grep -v '^#' "$KOWORK_REPOS"
+    find -L "$KOWORK_PROJECTS" -maxdepth 3 \( -path '*/.kowork/STATE.md' -o -path '*/.cowork/STATE.md' \) 2>/dev/null | sed -E 's#/\.[ck]owork/STATE\.md$##'
+  } | while IFS= read -r p; do [ -n "$p" ] && realpath -m "$p"; done | sort -u
+}
+repo_register() { local p; p="$(realpath -m "$1")"; mkdir -p "$(dirname "$KOWORK_REPOS")"; grep -qxF "$p" "$KOWORK_REPOS" 2>/dev/null || echo "$p" >> "$KOWORK_REPOS"; }
+repo_unregister() { local p; p="$(realpath -m "$1")"; [ -f "$KOWORK_REPOS" ] || return 0; grep -vxF "$p" "$KOWORK_REPOS" > "$KOWORK_REPOS.tmp"; mv "$KOWORK_REPOS.tmp" "$KOWORK_REPOS"; }
+repo_ready() {   # $1 repo — máy này đã đặt kowork cho nó chưa
+  [ "$(git -C "$1" config --local core.hooksPath)" = "$HOOKS" ] && [ "$(git -C "$1" config --local user.name)" = "$KOWORK_AGENT" ] \
+    && [ "$(git -C "$1" config --local --bool commit.gpgsign)" = true ] && [ "$(git -C "$1" config --local user.signingkey)" = "$KOWORK_SIGN_KEY" ] \
+    && grep -qxF "$(realpath -m "$1")" "$KOWORK_REPOS" 2>/dev/null
+}
+setup_repo() {   # $1 repo — đặt kowork cho clone CÓ SẴN (ở đâu cũng được), như join nhưng không clone
+  local r="$1" t n; t="$(basename "$r")"
+  n="$(git -C "$r" config --local user.name)"
+  if [[ "$n" =~ ^[a-z0-9-]+@[a-z0-9-]+$ ]] && [ "$n" != "$KOWORK_AGENT" ]; then   # clone của tác nhân KHÁC ⇒ không đụng
+    warn "$t: clone này đứng tên tác nhân khác ($n) ⇒ KHÔNG đặt gì. Đúng là của máy này ($KOWORK_AGENT) ⇒ hỏi user, rồi: git -C $(tilde "$r") config user.name $KOWORK_AGENT && kowork"
+    return 1
+  fi
+  [ "$(git -C "$r" config --local core.hooksPath)" = "$HOOKS" ] || { git -C "$r" config core.hooksPath "$HOOKS" && sua "$t: core.hooksPath=$(tilde "$HOOKS")"; }
+  set_name_own "$r" "$t"
+  set_sshcmd "$r" "$t" 1; set_sign "$r" "$t" 1
+  grep -qxF "$(realpath -m "$r")" "$KOWORK_REPOS" 2>/dev/null || { repo_register "$r"; sua "$t: ghi vào danh sách dự án của máy ($(tilde "$KOWORK_REPOS"))"; }
+  if [ -f "$r/.kowork/allowed_signers" ] && ! grep -qF "$(cut -d' ' -f2 "$KOWORK_SIGN_KEY.pub")" "$r/.kowork/allowed_signers"; then
+    echo "  ⇒ Commit được, nhưng PUSH bị chặn tới khi chủ dự án thêm khoá máy này. Gửi chủ dự án dòng sau (khoá CÔNG KHAI):"
+    echo "      $(signer_line)"
+    echo "    Chủ dự án chạy: kowork signers add \"<dòng trên>\". Được thêm rồi: commit chưa push ký lại bằng git rebase --exec 'git commit --amend --no-edit -S' @{u}"
+  fi
+}
+cmd_tai_cho() {   # kowork (không tham số) trong dự án: chưa đặt ⇒ đặt; rồi check
+  load
+  local r; r="$(proj_root)" || exit 1
+  if ! same "$here" "$KOWORK_HOME" || [ ! -r "$KOWORK_CONFIG_FILE" ] || ! cowork_validate >/dev/null || [ ! -r "$KOWORK_SIGN_KEY" ]; then
+    echo "Máy này chưa cài kowork ⇒ cài (chạy NGAY trong dự án này ⇒ đặt luôn cho nó):"
+    echo "  git clone <url-kowork> ~/.kowork && ~/.kowork/kowork install --agent <tác-nhân>@<máy>"; exit 1
+  fi
+  if ! repo_ready "$r"; then echo "== Đặt kowork cho dự án này trên máy $KOWORK_AGENT"; setup_repo "$r"; echo; fi
+  cmd_check "$r"
 }
 
 # ---------- uninstall ----------
@@ -316,7 +372,7 @@ cmd_uninstall() {
     [ -z "$(git -C "$K" log --oneline '@{u}..HEAD' 2>/dev/null)" ] || { echo "  LỖI   $(tilde "$K") có commit chưa push (git -C $K log @{u}..HEAD) — gỡ sẽ mất"; chan=1; }
   fi
   echo "-- Thiết lập kowork trong các repo ($(tilde "$KOWORK_PROJECTS")) — repo và .kowork/ giữ nguyên"
-  local repos; mapfile -t repos < <(find -L "$KOWORK_PROJECTS" -maxdepth 3 -name .git 2>/dev/null | sed 's#/\.git$##' | sort -u)
+  local repos; mapfile -t repos < <({ find -L "$KOWORK_PROJECTS" -maxdepth 3 -name .git 2>/dev/null | sed 's#/\.git$##'; [ -r "$KOWORK_REPOS" ] && cat "$KOWORK_REPOS"; } | while IFS= read -r p; do [ -d "$p/.git" ] && realpath -m "$p"; done | sort -u)
   for r in "${repos[@]}"; do
     l=()
     [ "$(git -C "$r" config --local core.hooksPath)" = "$HOOKS" ] && l+=(core.hooksPath)
@@ -335,6 +391,7 @@ cmd_uninstall() {
   done
   [ -L "$HOME/.local/bin/kowork" ] && [[ "$(readlink -f "$HOME/.local/bin/kowork")" == "$(readlink -f "$K")"/* ]] && items+=("$HOME/.local/bin/kowork")
   [ -e "$KOWORK_CONFIG_FILE" ] && items+=("$KOWORK_CONFIG_FILE")
+  [ -e "$KOWORK_REPOS" ] && items+=("$KOWORK_REPOS")
   [ -e "$K" ] && items+=("$K")
   for a in "${items[@]}"; do echo "  XOÁ   $(tilde "$a")"; done
   if [ -e "$KOWORK_SIGN_KEY" ]; then
@@ -393,7 +450,7 @@ cmd_join() {
     || { echo "  LỖI   không clone được (khoá ssh chưa có quyền vào repo này? --git-key / Host trong ~/.ssh/config)"; exit 1; }
   if [ ! -f "$dest/.kowork/STATE.md" ]; then echo "  LỖI   $name không phải dự án kowork (không có .kowork/STATE.md) — đã clone ở $dest, không đặt gì, báo user"; exit 1; fi
   git -C "$dest" config core.hooksPath "$HOOKS" && sua "$name: core.hooksPath=$HOOKS"
-  set_name "$dest" "$name" 1; set_sshcmd "$dest" "$name" 1; set_sign "$dest" "$name" 1
+  set_name "$dest" "$name" 1; set_sshcmd "$dest" "$name" 1; set_sign "$dest" "$name" 1; repo_register "$dest"
   if [ -f "$dest/.kowork/allowed_signers" ] && ! grep -qF "$(cut -d' ' -f2 "$KOWORK_SIGN_KEY.pub")" "$dest/.kowork/allowed_signers"; then
     echo "  Dự án đã bật KÝ COMMIT: commit của máy này chỉ hợp lệ khi chủ dự án thêm khoá. Gửi chủ dự án dòng sau (khoá CÔNG KHAI, gửi được):"
     echo "    $(signer_line)"
@@ -456,7 +513,7 @@ cmd_adopt() {
   render_frame adopt "$r" "$name" "$desc" "áp kowork" "\`kowork adopt\` (dự án có sẵn)"
   ln -sfn .kowork/AGENTS.md "$r/.hermes.md"
   git -C "$r" config core.hooksPath "$HOOKS" && sua "$name: core.hooksPath=$HOOKS"
-  set_name "$r" "$name" 1; set_sshcmd "$r" "$name" 1; set_sign "$r" "$name" 1 >/dev/null
+  set_name_own "$r" "$name"; set_sshcmd "$r" "$name" 1; set_sign "$r" "$name" 1 >/dev/null; repo_register "$r"
   sign_files "$r"
   git -C "$r" add -A && git -C "$r" status --short | sed 's/^/  /'
   git -C "$r" commit -qm "[$KOWORK_AGENT] áp kowork" || { echo "  LỖI   commit bị từ chối (hook ở trên) ⇒ file khung để nguyên, báo user."; exit 1; }
@@ -509,6 +566,7 @@ cmd_new() {
   sign_files "$dest"
   git -C "$dest" add -A
   git -C "$dest" commit -qm "[$KOWORK_AGENT] khởi tạo $name theo kowork" || { echo "Commit khởi tạo bị từ chối ⇒ xem lỗi hook ở trên."; exit 1; }
+  repo_register "$dest"
   if [ -n "$remote" ]; then
     [ -n "$KOWORK_GIT_KEY" ] && [ "$(git_ssh_cmd_for "$remote")" != "$(git_ssh_cmd_for local)" ] && git -C "$dest" config core.sshCommand "ssh -i $KOWORK_GIT_KEY -o IdentitiesOnly=yes"
     if git_q "$dest" push -q -u origin main; then echo "Đã push: $remote"
@@ -666,6 +724,7 @@ cmd_check() {
     || { echo "$(tilde "$(realpath -s "$d")"): KHÔNG phải dự án kowork$(git -C "$d" rev-parse --git-dir >/dev/null 2>&1 && echo ' (repo git, không có .kowork/STATE.md)' || echo ' (không phải repo git)')"; exit 1; }
   cd "$r" || exit 1; name="$(basename "$r")"
   echo "== kowork check — $name ($(tilde "$r"))"
+  if [ -r "$KOWORK_CONFIG_FILE" ]; then load 2>/dev/null; repo_ready "$r" || echo "  CHÚ Ý máy này chưa đặt kowork cho dự án này (hook/ký) ⇒ cd $(tilde "$r") && kowork"; fi
   if git remote get-url origin >/dev/null 2>&1; then
     load 2>/dev/null
     timeout 30 bash -c '. "$1"; git_q "$2" fetch -q origin' _ "$here/lib/kowork-config.sh" "$r" 2>/dev/null \
@@ -783,16 +842,19 @@ cmd_config_show() {
 
 # ---------- chọn lệnh ----------
 cmd="${1:-}"; [ $# -gt 0 ] && shift
-if [ -z "$cmd" ]; then proj_root >/dev/null 2>&1 && cmd=check || cmd=help; fi
+if [ -z "$cmd" ]; then proj_root >/dev/null 2>&1 && cmd=tai-cho || cmd=help; fi
 KW_SIGNERS_REL=.kowork/allowed_signers
 case "$cmd" in
-  install) parse_flags "$@"; load; self_install "$@"; run_checks 1; [ $loi -eq 0 ] ;;
+  install) parse_flags "$@"; load; self_install "$@"; run_checks 1
+           if r_cho="$(proj_root 2>/dev/null)" && ! repo_ready "$r_cho"; then echo "== Đặt kowork cho dự án đang đứng ($(tilde "$r_cho"))"; setup_repo "$r_cho"; fi
+           [ $loi -eq 0 ] ;;
   config)  if [ $# -eq 0 ]; then cmd_config_show
            else parse_flags "$@"; load
              same "$here" "$KOWORK_HOME" && [ -r "$KOWORK_CONFIG_FILE" ] || { echo "Chưa cài kowork ⇒ cài trước: git clone <url-kowork> ~/.kowork && ~/.kowork/kowork install --agent <tác-nhân>@<máy>"; exit 1; }
              run_checks 1; [ $loi -eq 0 ]; fi ;;
   doctor)  [ $# -eq 0 ] || parse_flags "$@"; load; run_checks 0; [ $loi -eq 0 ] ;;
   check)   cmd_check "$@" ;;
+  tai-cho) cmd_tai_cho ;;
   update)  cmd_update ;;
   new)     cmd_new "$@" ;;
   join)    cmd_join "$@" ;;

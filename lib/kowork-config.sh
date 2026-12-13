@@ -14,6 +14,7 @@
 KOWORK_KEYS="KOWORK_AGENT KOWORK_EMAIL KOWORK_PROJECTS KOWORK_GIT_URL KOWORK_GIT_HOST KOWORK_GIT_USER KOWORK_GIT_KEY KOWORK_GIT_TOKEN_FILE"
 KOWORK_CONFIG_FILE="${KOWORK_CONFIG_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/kowork/config}"
 KOWORK_CTX="$HOME/.config/kowork/CONTEXT.md"   # ngữ cảnh của máy — FILE THẬT, đường CỐ ĐỊNH (CLAUDE.md của mọi dự án import); kowork install --context chép vào
+KOWORK_REPOS="$HOME/.config/kowork/repos"         # danh sách dự án kowork của máy (đường dẫn thật, mỗi dòng một) — ở đâu cũng được
 KOWORK_SIGN_KEY="$HOME/.config/kowork/signing_key"   # khoá KÝ COMMIT riêng của máy (ed25519, quyền 600) — install tạo; KHÔNG dùng để ssh
 KOWORK_HOME="${KOWORK_HOME:-$HOME/.kowork}"      # chỗ cài CỐ ĐỊNH; dự án + hook trỏ vào $KOWORK_HOME/_cowork-core
 

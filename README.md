@@ -55,13 +55,13 @@ git clone https://github.com/rosickyy-cowork/kowork.git ~/.kowork      # repo c�
 - Chỉ cần quyền pull/push **repo đó** (khoá ssh của tài khoản được mời, deploy key…) — không token, không quyền tạo repo. Khoá riêng: `--git-key <khoá>` kèm `--git-url <tiền-tố của máy chủ/nhóm chứa repo>` (để kowork biết dùng khoá cho máy chủ nào), hoặc `Host` trong `~/.ssh/config`.
 - Mỗi máy giữ **ngữ cảnh riêng** của mình; chuyện chung của dự án theo `.kowork/AGENTS.md` (chủ dự án, thành viên, quy ước) — RULES "Nhiều người, nhiều ngữ cảnh".
 - Dự án đã bật ký ⇒ lệnh in **dòng khoá** của máy: gửi chủ dự án, chờ `kowork signers add` rồi mới commit.
-- **Máy đã clone dự án từ trước** (chưa cài kowork, hoặc clone bằng `git clone`): clone nằm trong thư mục dự án (`~/projects`) ⇒ `kowork install` đặt hook + ký cho nó; nằm chỗ khác ⇒ push/dọn hết commit rồi `kowork join` lại. Commit làm trên clone cũ mà **chưa push**: ký lại trước khi push — `git rebase --exec 'git commit --amend --no-edit -S' @{u}` (sau khi được thêm khoá). Commit đã push khi chưa cài ⇒ bị báo, user `--da-xem`.
+- **Đã clone sẵn — ở bất cứ đâu** (`git clone` thường, thư mục nào cũng được): `cd` vào clone, gõ **`kowork`** ⇒ tự đặt hook, tên commit, ký, ghi vào danh sách dự án của máy (`~/.config/kowork/repos`), in dòng khoá nếu chưa được thêm, rồi kiểm. Máy chưa cài kowork ⇒ chạy `install` **ngay trong clone** là đặt luôn. Không cần `join`. Commit làm trên clone cũ mà **chưa push**: ký lại trước khi push — `git rebase --exec 'git commit --amend --no-edit -S' @{u}` (sau khi được thêm khoá). Commit đã push khi chưa cài ⇒ bị báo, user `--da-xem`.
 - **Commit cũ** (trước mốc bật ký) **không bị kiểm**. Commit làm trên bản cũ rồi gộp vào **sau** mốc (pull rebase hay merge) **vẫn bị kiểm** — không ký ⇒ bị báo.
 - Vào xong: đọc `.kowork/AGENTS.md`, thêm mình vào "Người trong dự án", commit + push.
 
 
 ## Kiểm dự án — `kowork check [<dự-án>]`
-Đứng trong dự án gõ **`kowork`** hoặc **`kowork check`**; ở chỗ khác: `kowork check <đường-dẫn>`. Không phải dự án kowork ⇒ báo vậy; chưa bật ký ⇒ báo chưa kiểm được; đã bật ⇒ `fetch` rồi kiểm **mọi commit** từ mốc bật ký (cả commit trên máy chủ chưa kéo về): sạch ⇒ `OK` + số commit theo từng máy; có commit không đến từ máy đã cài kowork (không ký · khoá lạ · mạo tên) ⇒ LỖI kèm mã · ngày · tác giả · tiêu đề · lý do và lệnh xử lý. Mã thoát 0 = sạch. Không ghi gì.
+Đứng trong dự án gõ **`kowork`** (máy chưa đặt cho dự án ⇒ đặt trước, rồi kiểm) hoặc **`kowork check`** (chỉ kiểm); ở chỗ khác: `kowork check <đường-dẫn>`. Không phải dự án kowork ⇒ báo vậy; chưa bật ký ⇒ báo chưa kiểm được; đã bật ⇒ `fetch` rồi kiểm **mọi commit** từ mốc bật ký (cả commit trên máy chủ chưa kéo về): sạch ⇒ `OK` + số commit theo từng máy; có commit không đến từ máy đã cài kowork (không ký · khoá lạ · mạo tên) ⇒ LỖI kèm mã · ngày · tác giả · tiêu đề · lý do và lệnh xử lý. Mã thoát 0 = sạch. Không ghi gì.
 `kowork audit [<dự-án>]` = như `check` + thiết lập của dự án trên máy này (hook, tên commit, ký, cách ly) + xử lý (`--huy` / `--da-xem`).
 
 ## Kiểm máy — `kowork doctor`

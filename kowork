@@ -2,12 +2,12 @@
 # kowork — bộ cowork mang đi đâu cũng được: luật + quy trình (_cowork-core/) và lệnh này.
 #
 # CÀI (máy mới):
-#   git clone <url-kowork> ~/.kowork && ~/.kowork/kowork install --agent <tác-nhân>@<máy> [--git-url <tiền-tố>] [--context <file>]
+#   git clone <url-kowork> ~/.kowork && ~/.kowork/kowork install --agent <tác-nhân>@<máy> [--git-url <tiền-tố>] [--context <file|"chữ">]
 #   (clone chỗ khác cũng được: install tự cài vào ~/.kowork, bản tải về xoá được)
 #
 # LỆNH
 #   kowork install [tuỳ chọn]   cài/sửa máy: ~/.kowork, lệnh ~/.local/bin/kowork, cấu hình ~/.config/kowork/config,
-#                               hook + tên commit (+ khoá ssh) cho mọi repo cowork, liên kết ngữ cảnh
+#                               hook + tên commit (+ khoá ssh) cho mọi repo cowork, ngữ cảnh ~/.config/kowork/CONTEXT.md
 #   kowork update               cập nhật luật: pull ~/.kowork, in thay đổi, kiểm lại máy
 #   kowork new <tên> "<mô tả>" [local|<url-git-đầy-đủ>]   tạo dự án (bỏ trống ⇒ <KOWORK_GIT_URL>/<tên>.git)
 #   kowork adopt [<thư-mục>] ["<mô tả>"]   áp kowork cho repo git có sẵn (thêm khung, không đổi nội dung)
@@ -16,7 +16,9 @@
 #
 # TUỲ CHỌN install (ghi vào cấu hình; bỏ trống = giữ giá trị cũ)
 #   --agent <tác-nhân>@<máy> (bắt buộc lần đầu) · --email <email> · --projects <thư-mục> (mặc định ~/projects)
-#   --context <file ngữ cảnh riêng của user>
+#   --context <file|"chữ">     ngữ cảnh của máy: CHÉP nội dung (file hoặc chữ) vào ~/.config/kowork/CONTEXT.md;
+#                               đã có nội dung khác ⇒ cảnh báo + hỏi ghi đè (không terminal ⇒ cần --yes)
+#   --yes                       đồng ý ghi đè ngữ cảnh không cần hỏi
 #   --git-url <tiền-tố>|local   nơi lưu dự án mới, vd git@github.com:org · git@gitlab.com:nhom · ssh://git@host:2222/org
 #   --git-host <Host>           tên Host trong ~/.ssh/config dùng thay máy chủ của --git-url (chỉ khi máy có Host đó)
 #   --git-user <tài-khoản>|'*'  tài khoản mong đợi khi ssh vào máy chủ git
@@ -41,19 +43,19 @@ same() { [ "$(readlink -f "$1" 2>/dev/null)" = "$(readlink -f "$2" 2>/dev/null)"
 tilde() { [[ "$1" == "$HOME"* ]] && echo "~${1#"$HOME"}" || echo "$1"; }
 
 # ---------- tham số install ----------
-declare -A flag=()
+declare -A flag=(); CTX_ARG=""; KOWORK_YES=0
 parse_flags() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --agent) flag[KOWORK_AGENT]="${2:?}"; shift ;;          --email) flag[KOWORK_EMAIL]="${2:?}"; shift ;;
-      --projects) flag[KOWORK_PROJECTS]="${2:?}"; shift ;;    --context) flag[KOWORK_CONTEXT]="${2:?}"; shift ;;
-      --git-host) flag[KOWORK_GIT_HOST]="${2:?}"; shift ;;
+      --projects) flag[KOWORK_PROJECTS]="${2:?}"; shift ;;    --context) CTX_ARG="${2:?}"; shift ;;
+      --git-host) flag[KOWORK_GIT_HOST]="${2:?}"; shift ;;   --yes) KOWORK_YES=1 ;;
       --git-url) flag[KOWORK_GIT_URL]="${2:?}"; shift ;;      --git-user) flag[KOWORK_GIT_USER]="${2:?}"; shift ;;
       --git-key) flag[KOWORK_GIT_KEY]="${2:?}"; shift ;;      --git-token-file) flag[KOWORK_GIT_TOKEN_FILE]="${2:?}"; shift ;;
       *) echo "Tham số lạ: $1 (kowork help)"; exit 2 ;;
     esac; shift
   done
-  local k; for k in KOWORK_PROJECTS KOWORK_CONTEXT KOWORK_GIT_KEY KOWORK_GIT_TOKEN_FILE; do   # đường như khai (không theo symlink); tương đối ⇒ theo $PWD
+  local k; for k in KOWORK_PROJECTS KOWORK_GIT_KEY KOWORK_GIT_TOKEN_FILE; do   # đường như khai (không theo symlink); tương đối ⇒ theo $PWD
     [ -n "${flag[$k]:-}" ] || continue
     [[ "${flag[$k]}" == /* ]] || flag[$k]="$PWD/${flag[$k]}"; flag[$k]="$(realpath -s -m "${flag[$k]}")"
   done
@@ -83,6 +85,8 @@ run_checks() {
   echo "== Cấu hình máy ($KOWORK_CONFIG_FILE)"
   for k in $KOWORK_KEYS; do printf '  %-18s %-45s (%s)\n' "$k" "${!k:-—}" "${KOWORK_SRC[$k]:-chưa có}"; done
   if ! cowork_validate >/dev/null; then cowork_validate | sed 's/^/  LỖI   /'; echo "== Dừng: sửa cấu hình trước."; exit 1; fi
+  if grep -q '^KOWORK_CONTEXT=' "$KOWORK_CONFIG_FILE" 2>/dev/null; then   # khoá cũ: ngữ cảnh nay là file, không cấu hình
+    sed -i '/^KOWORK_CONTEXT=/d' "$KOWORK_CONFIG_FILE" && sua "cấu hình: bỏ khoá cũ KOWORK_CONTEXT (ngữ cảnh nằm ở $(tilde "$KOWORK_CTX"))"; fi
   local want; want="$(cowork_config_text)"
   if [ -r "$KOWORK_CONFIG_FILE" ] && [ "$(grep -v '^#' "$KOWORK_CONFIG_FILE")" = "$(grep -v '^#' <<< "$want")" ]; then ok "file cấu hình khớp"
   elif [ -e "$KOWORK_CONFIG_FILE" ] && [ ${#flag[@]} -eq 0 ] && [[ " ${KOWORK_SRC[*]} " == *"môi trường"* ]]; then
@@ -110,16 +114,20 @@ run_checks() {
   [[ ":$PATH:" == *":$HOME/.local/bin:"* ]] || warn "~/.local/bin chưa trong PATH — gọi bằng $(tilde "$KOWORK_HOME")/kowork"
 
   echo "== Ngữ cảnh của máy ($(tilde "$KOWORK_CTX"))"
-  if [ -L "$CORE/CONTEXT.md" ]; then   # chỗ cũ (trong ~/.kowork) ⇒ dời sang ~/.config/kowork — chỉ là liên kết, không mất gì
-    if [ ! -e "$KOWORK_CTX" ] && [ ! -L "$KOWORK_CTX" ]; then
-      mkdir -p "$(dirname "$KOWORK_CTX")" && ln -s "${KOWORK_CONTEXT:-$(readlink -f "$CORE/CONTEXT.md")}" "$KOWORK_CTX"; fi
-    rm -f "$CORE/CONTEXT.md" && sua "dời ngữ cảnh: bỏ liên kết cũ $(tilde "$CORE")/CONTEXT.md (nay ở $(tilde "$KOWORK_CTX"))"
-  fi
-  if [ -n "$KOWORK_CONTEXT" ] && ! same "$KOWORK_CONTEXT" "$KOWORK_CTX"; then
-    if [ ! -r "$KOWORK_CONTEXT" ]; then bad "không đọc được file ngữ cảnh $KOWORK_CONTEXT"
-    else link_check "$KOWORK_CTX" "$KOWORK_CONTEXT" "ngữ cảnh" "$lam" bad; fi
-  elif [ -f "$KOWORK_CTX" ]; then ok "ngữ cảnh: $(tilde "$KOWORK_CTX")$([ -L "$KOWORK_CTX" ] && echo " → $(tilde "$(readlink "$KOWORK_CTX")")")"
-  else warn "chưa có ngữ cảnh — cp $(tilde "$CORE")/CONTEXT.example.md $(tilde "$KOWORK_CTX") rồi sửa (hoặc kowork install --context <file>)"; fi
+  # Một chỗ duy nhất: ~/.config/kowork/CONTEXT.md là FILE THẬT. Liên kết (cách cũ) ⇒ chép nội dung vào, bỏ liên kết.
+  local cu
+  for cu in "$CORE/CONTEXT.md" "$KOWORK_CTX"; do
+    [ -L "$cu" ] || continue
+    local dich; dich="$(readlink -f "$cu")"
+    if [ ! -f "$KOWORK_CTX" ] || [ -L "$KOWORK_CTX" ] && [ -r "$dich" ]; then
+      mkdir -p "$(dirname "$KOWORK_CTX")"; cp --remove-destination "$dich" "$KOWORK_CTX.tmp$$" && mv -f "$KOWORK_CTX.tmp$$" "$KOWORK_CTX" && chmod 600 "$KOWORK_CTX" \
+        && sua "ngữ cảnh: chép nội dung $(tilde "$dich") vào $(tilde "$KOWORK_CTX") (thay liên kết)"
+    fi
+    [ -L "$cu" ] && rm -f "$cu" && sua "bỏ liên kết cũ $(tilde "$cu")"
+  done
+  if [ -n "$CTX_ARG" ]; then ctx_write "$lam"
+  elif [ -s "$KOWORK_CTX" ]; then ok "ngữ cảnh: $(tilde "$KOWORK_CTX") ($(wc -l < "$KOWORK_CTX") dòng)"
+  else warn "chưa có ngữ cảnh — kowork install --context <file|\"chữ\"> (mẫu: $(tilde "$CORE")/CONTEXT.example.md)"; fi
 
   echo "== Nơi lưu dự án + truy cập git"
   if [ -n "$KOWORK_GIT_KEY" ]; then
@@ -176,6 +184,30 @@ run_checks() {
   git -C "$tmp" commit -qm thu >/dev/null 2>&1 && bad "commit token giả LỌT qua hook" || ok "hook chặn token giả"
   rm -rf "$tmp"
   echo "== Kết quả: $loi lỗi, $canh chú ý$([ "$lam" = 0 ] && [ $loi -gt 0 ] && echo ' — chạy kowork install để đặt')"
+}
+# --context <file|chữ> ⇒ chép NỘI DUNG vào $KOWORK_CTX. Đã có nội dung khác ⇒ cảnh báo, hỏi (không terminal ⇒ cần --yes).
+ctx_write() {
+  local lam=$1 v="$CTX_ARG" src new; new="$(mktemp)"
+  [[ "$v" == "~/"* ]] && v="$HOME/${v#\~/}"
+  if [ -f "$v" ]; then
+    [ -r "$v" ] || { bad "--context: không đọc được file $v"; rm -f "$new"; return; }
+    cat "$v" > "$new"; src="file $(tilde "$(realpath -s "$v")")"
+  elif [[ "$v" != *$'\n'* && "$v" != *" "* && ( "$v" == /* || "$v" == ./* || "$v" == ../* || "$v" =~ \.(md|txt)$ ) ]]; then
+    bad "--context: không thấy file $v (muốn truyền chữ thì viết câu, có dấu cách)"; rm -f "$new"; return
+  else printf '%s\n' "$v" > "$new"; src="chữ (${#v} ký tự)"; fi
+  [ -s "$new" ] || { bad "--context: nội dung trống"; rm -f "$new"; return; }
+  if [ -f "$KOWORK_CTX" ] && cmp -s "$new" "$KOWORK_CTX"; then ok "ngữ cảnh: $(tilde "$KOWORK_CTX") đã đúng nội dung $src"; rm -f "$new"; return; fi
+  if [ "$lam" != 1 ]; then warn "ngữ cảnh: $(tilde "$KOWORK_CTX") khác $src — kowork install để ghi"; rm -f "$new"; return; fi
+  if [ -s "$KOWORK_CTX" ]; then
+    warn "ngữ cảnh: $(tilde "$KOWORK_CTX") ĐÃ CÓ nội dung ($(wc -l < "$KOWORK_CTX") dòng) khác $src — ghi đè sẽ MẤT nội dung cũ:"
+    diff -u --label "đang có" --label "mới" "$KOWORK_CTX" "$new" | sed -n '3,14p' | sed 's/^/          /'
+    local tl=""
+    if [ "$KOWORK_YES" = 1 ]; then tl=y; echo "  --yes ⇒ ghi đè"
+    elif [ -t 0 ]; then read -r -p "  Ghi đè $(tilde "$KOWORK_CTX")? [y/N] " tl
+    else echo "  (không có terminal để hỏi — chạy lại trong terminal, hoặc thêm --yes nếu chắc chắn)"; fi
+    [[ "$tl" =~ ^[yYcC] ]] || { echo "  GIỮ   nội dung cũ, không ghi."; rm -f "$new"; return; }
+  fi
+  mkdir -p "$(dirname "$KOWORK_CTX")" && mv -f "$new" "$KOWORK_CTX" && chmod 600 "$KOWORK_CTX" && sua "ngữ cảnh: ghi $src vào $(tilde "$KOWORK_CTX")"
 }
 link_check() {   # $1 đường liên kết · $2 đích · $3 nhãn · $4 lam · $5 warn|bad khi thiếu
   if same "$1" "$2" && [ -L "$1" ]; then ok "$3: $(tilde "$1") → $(tilde "$2")"

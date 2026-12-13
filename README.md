@@ -12,17 +12,19 @@ kowork/
     ├── template/           khung dự án mới
     ├── hooks/              pre-commit chặn commit nhầm bí mật
     ├── skills/             kowork-project, kowork-new
-    └── CONTEXT.example.md  ví dụ ngữ cảnh của máy — chép ra ~/.config/kowork/CONTEXT.md rồi sửa
+    └── CONTEXT.example.md  ví dụ ngữ cảnh của máy — sửa thành của bạn rồi install --context
 ```
 
 ## Cài đặt
 ```bash
 git clone https://github.com/rosickyy-cowork/kowork.git ~/.kowork      # repo công khai, không cần tài khoản
-~/.kowork/kowork install --agent <tác-nhân>@<máy> --context <file ngữ cảnh của bạn> [--git-url <nơi-lưu-dự-án-mới>]
+~/.kowork/kowork install --agent <tác-nhân>@<máy> --context <file|"chữ"> [--git-url <nơi-lưu-dự-án-mới>]
 ```
 - **Tối thiểu:** `--agent` + `--context`. `--git-url` và token chỉ cần khi máy **tạo** dự án; máy chỉ **tham gia** dự án có sẵn thì không (xem "Tham gia dự án").
 - **Tên tác nhân** phải phân biệt được giữa mọi người cùng làm (nó nằm trong mỗi commit): vd `claude@may-cua-an`.
-- **Ngữ cảnh của máy**: `~/.config/kowork/CONTEXT.md` — mô tả bạn: ngôn ngữ, bí mật để đâu, việc phải hỏi, bản đồ máy, nơi đặt repo. Hai cách: chép `_cowork-core/CONTEXT.example.md` vào đó rồi sửa; hoặc `--context <file>` ⇒ đường đó thành liên kết tới file của bạn (vd trong một repo riêng để nhiều máy cùng dùng). File thật đã có thì `install` không ghi đè.
+- **Ngữ cảnh của máy**: **một file duy nhất** `~/.config/kowork/CONTEXT.md` (quyền 600) — mô tả bạn: ngôn ngữ, bí mật để đâu, việc phải hỏi, bản đồ máy, nơi đặt repo. Mẫu: `_cowork-core/CONTEXT.example.md`.
+  - `--context <file>` hoặc `--context "<chữ>"` ⇒ **chép nội dung** vào file đó (không liên kết). Đường dẫn không tồn tại ⇒ báo lỗi, không coi là chữ.
+  - File đã có nội dung khác ⇒ cảnh báo, in khác biệt, hỏi `Ghi đè? [y/N]`; không có terminal (tác nhân chạy) ⇒ không ghi, cần thêm `--yes`. Sửa tay file đó cũng được.
 - Clone chỗ khác cũng được: `install` tự cài vào **`~/.kowork`** (chỗ cố định mọi dự án trỏ tới), bản tải về xoá được.
 - `install` tạo: cấu hình `~/.config/kowork/config` (không bí mật) · lệnh `~/.local/bin/kowork` · hook + tên commit (+ khoá ssh) cho mọi repo cowork trong thư mục dự án · liên kết ngữ cảnh. Commit thử token giả phải bị hook chặn.
 - **Máy chủ git nào cũng được** — `--git-url` là tiền tố nơi lưu: `git@github.com:org` · `git@gitlab.com:nhom` · `ssh://git@host:2222/org` · `local`. Dự án `x` ⇒ `<tiền-tố>/x.git`.

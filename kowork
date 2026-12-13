@@ -2,7 +2,8 @@
 # kowork — bộ cowork mang đi đâu cũng được: luật + quy trình (_cowork-core/) và lệnh này.
 #
 # CÀI (máy mới):
-#   git clone <url-kowork> ~/.kowork && ~/.kowork/kowork install --agent <tác-nhân>@<máy> [--git-url <tiền-tố>] [--context <file|"chữ">]
+#   git clone <url-kowork> ~/.kowork && ~/.kowork/kowork install [--agent <tác-nhân>@<máy>] [--git-url <tiền-tố>] [--context <file|"chữ">]
+#   (--agent đặt sau cũng được: kowork config --agent <tác-nhân>@<máy>)
 #   (clone chỗ khác cũng được: install tự cài vào ~/.kowork, bản tải về xoá được)
 #
 # LỆNH
@@ -850,7 +851,18 @@ cmd_config_show() {
 
 # ---------- chọn lệnh ----------
 cmd="${1:-}"; [ $# -gt 0 ] && shift
-if [ -z "$cmd" ]; then proj_root >/dev/null 2>&1 && cmd=tai-cho || cmd=help; fi
+if [ -z "$cmd" ]; then
+  if proj_root >/dev/null 2>&1; then cmd=tai-cho
+  else
+    cmd=help
+    if ! same "$here" "$KOWORK_HOME" || [ ! -r "$KOWORK_CONFIG_FILE" ]; then   # máy chưa cài ⇒ nói ngay cách cài
+      [ "$(pwd -P)" = "$(cd "$here" && pwd -P)" ] && k=./kowork || k="$(tilde "$here")/kowork"
+      printf 'Chưa cài kowork trên máy này ⇒ %s install   (tên tác nhân đặt sau cũng được)
+
+' "$k"
+    fi
+  fi
+fi
 KW_SIGNERS_REL=.kowork/allowed_signers
 case "$cmd" in
   install) parse_flags "$@"; load; self_install "$@"; run_checks 1

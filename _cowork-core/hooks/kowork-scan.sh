@@ -97,6 +97,7 @@ _kw_list_for() {
       fi
       m="$(git rev-list -1 "$m^" -- "$KW_SIGNERS")"          # commit sửa danh sách không đáng tin / đã xoá ⇒ lùi về bản trước
     done
+    [ -n "$m" ] || m="$_kw_moc"   # commit làm trên bản CŨ (trước khi bật ký) rồi gộp vào sau ⇒ kiểm theo danh sách ở mốc
   fi
   _KW_F=""; [ -n "$m" ] && blob="$(git rev-parse -q --verify "$m:$KW_SIGNERS" 2>/dev/null)" || return 0
   f="$_kw_tmp/$blob"; [ -f "$f" ] || git cat-file blob "$blob" > "$f"; _KW_F="$f"

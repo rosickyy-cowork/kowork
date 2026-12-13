@@ -20,7 +20,7 @@ Luật: `~/.kowork/_cowork-core/RULES.md` (số = mục). Làm việc với user
 <repo>/                      ← nội dung riêng của dự án (scripts/, app/, …) — tên do dự án đặt
   .kowork/
     AGENTS.md  STATE.md  FACTS.md  TODO.md  LOG.md
-    docs/ (tài liệu dài)  private/ (git bỏ qua)  out/large/ (git bỏ qua)
+    docs/ (tài liệu làm việc tác nhân tự ghi; user bảo ghi lại ⇒ ngoài .kowork/)  private/ (git bỏ qua)  out/large/ (git bỏ qua)
   .claude/CLAUDE.md   .hermes.md → .kowork/AGENTS.md   .gitattributes (.kowork/LOG.md merge=union)
 ```
 

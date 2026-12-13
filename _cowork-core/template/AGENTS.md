@@ -11,6 +11,8 @@ Trí nhớ dự án: `.kowork/STATE.md` · `FACTS.md` (sự thật + quyết đ�
 ## Dự án
 {{MO_TA}}
 
+**Nội dung dự án:** (điền thư mục — vd `src/`, `docs/`, `huong-dan/`). Thứ user bảo **ghi lại / viết ra** đặt ở đây, không trong `.kowork/` (`.kowork/` chỉ cho thứ tác nhân tự suy ra để làm việc — RULES "Ghi trí nhớ dự án").
+
 **Đề bài (nguyên văn user):**
 > {{DE_BAI}}
 

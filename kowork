@@ -420,11 +420,12 @@ cmd_new() {
     *://*|*@*:*|/*) kind=git; remote="$(git_effective_url "$where")" ;;
     *) echo "Nơi lưu: local | <url-git> (vd git@gitlab.com:nhom/$name.git)"; exit 1 ;;
   esac
+  local gh=0 tg rh path
   if [ "$kind" = git ]; then
     if [ -n "$(git_ssh_target "$remote")" ]; then check_git_access "$remote" >/dev/null || { check_git_access "$remote"; echo "⇒ dừng (không tạo gì)."; exit 1; }; fi
-    local tg rh path; tg="$(git_ssh_target "$remote")"; rh="$(git_real_host "${tg% *}")"; path="$(git_url_path "$remote")"; path="${path%.git}"
+    tg="$(git_ssh_target "$remote")"; rh="$(git_real_host "${tg% *}")"; path="$(git_url_path "$remote")"; path="${path%.git}"
     if [ "$rh" = github.com ] && [ -n "$KOWORK_GIT_TOKEN_FILE" ] && [[ "$path" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]]; then
-      github_create "${path%%/*}" "${path#*/}" "$desc" || { echo "Chưa có repo trên GitHub ⇒ dừng (không tạo gì)."; exit 1; }
+      gh=1; github_create "${path%%/*}" "${path#*/}" "$desc" || { echo "Chưa có repo trên GitHub ⇒ dừng (không tạo gì)."; exit 1; }
     fi
     local refs; if refs="$(GIT_SSH_COMMAND="$(git_ssh_cmd_for "$remote")" timeout 20 git ls-remote "$remote" 2>/dev/null)"; then
       [ -z "$refs" ] || { echo "Remote $remote đã có nội dung ⇒ dừng (cần repo rỗng)."; exit 1; }
@@ -443,6 +444,9 @@ cmd_new() {
     [ -n "$KOWORK_GIT_KEY" ] && [ "$(git_ssh_cmd_for "$remote")" != "$(git_ssh_cmd_for local)" ] && git -C "$dest" config core.sshCommand "ssh -i $KOWORK_GIT_KEY -o IdentitiesOnly=yes"
     if git_q "$dest" push -q -u origin main; then echo "Đã push: $remote"
     else echo "CHƯA push được $remote — dự án đã tạo ở máy ($dest). Tạo repo RỖNG, PRIVATE trên máy chủ đó rồi: git -C $dest push -u origin main"; exit 1; fi
+    # bảo vệ main trên máy chủ (cấm force-push + xoá) — không bao giờ làm hỏng việc tạo dự án
+    if [ "$gh" = 1 ]; then github_protect "${path%%/*}" "${path#*/}" || true
+    else echo "Bảo vệ main: tự bật trên máy chủ git (cấm force-push + cấm xoá nhánh main) nếu máy chủ hỗ trợ."; fi
   fi
   echo "Xong: $dest ($kind). Tiếp: điền Đề bài trong .kowork/AGENTS.md + Bước tiếp theo trong STATE, commit + push (RULES §2)."
 }
@@ -479,6 +483,30 @@ _github_create() {
     if [ "$left" -lt 7 ]; then echo "⚠️  Token bot hết hạn sau $left ngày ($exp) — Regenerate rồi lưu đè $tokfile."
     else echo "Token bot còn $left ngày (hết $exp)."; fi
   fi
+}
+
+github_protect() {   # $1 org · $2 repo — ruleset "bao-ve-main": cấm force-push + xoá nhánh mặc định; lỗi ⇒ chỉ báo
+  local tokfile="$KOWORK_GIT_TOKEN_FILE" auth hdr body rc=0
+  [ -r "$tokfile" ] || { echo "Bảo vệ main: không có token ⇒ bỏ qua."; return 1; }
+  auth="$(mktemp)"; hdr="$(mktemp)"; body="$(mktemp)"
+  _github_protect "$@" || rc=1
+  rm -f "$auth" "$hdr" "$body"; return $rc
+}
+_github_protect() {
+  local owner="$1" repo="$2" api=https://api.github.com code
+  chmod 600 "$auth"; printf 'Authorization: Bearer %s\n' "$(tr -d '[:space:]' < "$tokfile")" > "$auth"
+  gh_api() { curl -sS -o "$body" -D "$hdr" -w '%{http_code}' -H @"$auth" \
+               -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' "$@"; }
+  code="$(gh_api "$api/repos/$owner/$repo/rulesets")" || { echo "Bảo vệ main: không gọi được GitHub API ⇒ bỏ qua."; return 1; }
+  if [ "$code" = 403 ] && grep -q 'Upgrade to GitHub Pro' "$body"; then
+    echo "Bảo vệ main: gói GitHub miễn phí không bảo vệ được nhánh của repo private — bỏ qua (RULES §4 vẫn áp dụng)."; return 0; fi
+  [ "$code" = 200 ] || { echo "Bảo vệ main: GitHub trả HTTP $code khi đọc ruleset ⇒ bỏ qua."; return 1; }
+  if python3 -c 'import json,sys; sys.exit(0 if any(r.get("name")=="bao-ve-main" for r in json.load(open(sys.argv[1]))) else 1)' "$body"; then
+    echo "Bảo vệ main: đã có (ruleset bao-ve-main)."; return 0; fi
+  code="$(gh_api -X POST "$api/repos/$owner/$repo/rulesets" -d '{"name":"bao-ve-main","target":"branch","enforcement":"active","conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},"bypass_actors":[],"rules":[{"type":"non_fast_forward"},{"type":"deletion"}]}')"
+  if [ "$code" = 201 ]; then echo "Bảo vệ main: đã bật (cấm force-push + xoá, không ai được miễn)."
+  elif [ "$code" = 403 ] && grep -q 'Upgrade to GitHub Pro' "$body"; then echo "Bảo vệ main: gói GitHub miễn phí không bảo vệ được nhánh của repo private — bỏ qua (RULES §4 vẫn áp dụng)."
+  else echo "Bảo vệ main: không bật được (HTTP $code) — token cần Administration R/W; bỏ qua."; return 1; fi
 }
 
 # ---------- chọn lệnh ----------

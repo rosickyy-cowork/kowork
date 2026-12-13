@@ -36,6 +36,7 @@ git clone https://github.com/rosickyy-cowork/kowork.git ~/.kowork      # repo c�
 ## Tạo dự án
 `kowork new <tên> "<mô tả>" [local|<url-git-đầy-đủ>]` — bỏ trống ⇒ `<KOWORK_GIT_URL>/<tên>.git`.
 - Kiểm ssh vào máy chủ trước; không vào được ⇒ dừng, không tạo gì.
+- Đẩy xong ⇒ **bảo vệ `main`** (cấm force-push + xoá): GitHub + token ⇒ tự bật ruleset `bao-ve-main` (gói miễn phí không hỗ trợ repo private ⇒ báo bỏ qua); máy chủ khác ⇒ in nhắc tự bật. Không bao giờ làm hỏng việc tạo dự án.
 - Repo phải **rỗng, private**. Chưa có: GitHub + `--git-token-file` ⇒ tự tạo; GitLab ⇒ tự tạo khi push; nơi khác ⇒ dự án vẫn tạo ở máy, lệnh in cách push sau khi tạo repo.
 
 ## Áp kowork cho repo có sẵn

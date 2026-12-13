@@ -73,6 +73,21 @@ Cấu hình, công cụ, bản `~/.kowork` (sạch, hook), khoá ký, ngữ cả
 - **Xử lý (user quyết):** `kowork audit --huy <mã>` = `git revert` + ghi `.kowork/da-xem` + LOG, commit, push · `kowork audit --da-xem <mã> "<lý do>"` = chấp nhận. Lịch sử giữ nguyên (không `--force`); commit có bí mật ⇒ **đổi bí mật** trước.
 - **Giới hạn:** máy chủ không chặn được push (trừ khi máy chủ có hook riêng); khoá ký không mật khẩu (tác nhân tự commit) ⇒ ai chiếm được máy thì ký được; commit trước mốc bật ký không kiểm.
 
+## Khi có commit từ máy chưa cài kowork — xử lý thế nào
+**Nhận ra qua:** `kowork check` báo LỖI · CẢNH BÁO ngay sau `git pull` (repo bị **cách ly**: commit mới bị chặn) · Issue "kowork: commit không ký hợp lệ" trên GitHub · `pre-push` từ chối (commit của chính máy mình chưa ký).
+1. **Dừng việc trong dự án đó, báo user** — mã · tác giả · tiêu đề · lý do (dòng LỖI). Tác nhân không tự quyết.
+2. **Xem commit làm gì:** `git show --stat <mã>` (đọc nội dung, không in giá trị bí mật). Tác giả là ai — người trong "Người trong dự án", user tự sửa trên web, hay người lạ?
+3. **Có bí mật?** (`kowork check`/cảnh báo ghi "trông giống bí mật") ⇒ **đổi bí mật đó trước tiên**: commit đã nằm trong lịch sử, huỷ không xoá được.
+4. **User quyết một trong hai** (tác nhân chạy lệnh theo lời user):
+   - **Đúng, giữ lại** (thành viên quên cài kowork / chưa được thêm khoá, user sửa trên web…) ⇒ `kowork audit --da-xem <mã> "<lý do>"`.
+   - **Sai / lạ** ⇒ `kowork audit --huy <mã>` = `git revert` (lịch sử giữ nguyên). Revert xung đột ⇒ lệnh bỏ, sửa tay rồi `--da-xem`.
+   Mỗi lệnh ghi `.kowork/da-xem` + mục LOG, commit, push. Xử lý hết ⇒ máy này hết cách ly; máy khác `git pull` là tự hết.
+5. **Chặn tái diễn:**
+   - Thành viên chưa cài ⇒ họ cài kowork (`git clone <url-kowork> ~/.kowork && ~/.kowork/kowork install --agent <tác-nhân>@<máy>`), chạy `kowork signers` trong dự án, gửi **dòng khoá** cho chủ dự án ⇒ chủ dự án `kowork signers add "<dòng>"`.
+   - Người lạ / không nên có quyền ⇒ user **thu hồi quyền ghi** repo trên máy chủ git (thành viên, deploy key, token) — kowork không làm thay.
+6. **Kiểm lại:** `kowork check` ⇒ OK; trên GitHub đóng Issue.
+**Không bao giờ:** `--force` / viết lại lịch sử để xoá commit, tự thêm khoá của người khác khi user chưa đồng ý, `--no-verify`.
+
 ## Gỡ khỏi máy
 `kowork uninstall` — **chỉ liệt kê** những gì sẽ gỡ, rồi nhắc gõ `kowork uninstall --yes` để gỡ thật.
 - Gỡ: thiết lập kowork trong các repo ở thư mục dự án (`core.hooksPath`, `user.name`/`user.email` của tác nhân, `core.sshCommand` của khoá khai báo); liên kết skill trỏ vào `~/.kowork`; lệnh `~/.local/bin/kowork`; `~/.config/kowork/config`; `~/.kowork`.

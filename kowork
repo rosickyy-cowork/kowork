@@ -11,8 +11,12 @@
 #                               hook + tên commit (+ khoá ssh) cho mọi repo cowork, ngữ cảnh ~/.config/kowork/CONTEXT.md
 #   kowork config [tuỳ chọn]    không tham số ⇒ chỉ XEM thiết lập + ngữ cảnh; có tham số (như install) ⇒ đổi rồi kiểm/đặt lại
 #   kowork update               cập nhật luật: pull ~/.kowork, in thay đổi, kiểm lại máy
-#   kowork new <tên> "<mô tả>" [local|<url-git-đầy-đủ>]   tạo dự án (bỏ trống ⇒ <KOWORK_GIT_URL>/<tên>.git)
-#   kowork adopt [<thư-mục>] ["<mô tả>"]   áp kowork cho repo git có sẵn (thêm khung, không đổi nội dung)
+#   kowork new [<thư-mục>] [-m "<mô tả>"] [--remote [<url-git>]]   như git init: thư mục đang đứng / thư mục đó (chưa có ⇒ tạo);
+#                               tên dự án = tên thư mục. Trống ⇒ tạo khung + commit đầu · có file ⇒ giữ nguyên, chỉ commit khung
+#                               · repo git ⇒ áp kowork (giữ lịch sử, quét bí mật) · đã là kowork ⇒ đặt + kiểm.
+#                               Không --remote ⇒ chỉ ở máy. --remote <url> ⇒ origin + push (GitHub + token ⇒ tạo repo private);
+#                               remote có nội dung: cùng lịch sử ⇒ push tiếp, khác ⇒ dừng. --remote không URL ⇒ <--git-url>/<tên>.git
+#   kowork adopt [<thư-mục>] ["<mô tả>"]   = kowork new trong repo git có sẵn
 #   kowork join <url-git>       tham gia dự án có sẵn: clone vào thư mục dự án + hook + tên commit (chỉ cần quyền vào repo đó)
 #   kowork  (không tham số, đứng trong dự án đã clone — ở bất cứ đâu): máy chưa đặt cho dự án này ⇒ ĐẶT (hook, tên commit,
 #                               ký, ghi vào danh sách dự án của máy, in dòng khoá nếu chưa được thêm); rồi kowork check
@@ -166,7 +170,7 @@ run_checks() {
     else m="$(stat -c %a "$KOWORK_GIT_KEY")"; [ "$m" = 600 ] || [ "$m" = 400 ] && ok "khoá ssh $(tilde "$KOWORK_GIT_KEY") (quyền $m)" || bad "khoá ssh $KOWORK_GIT_KEY quyền $m (phải 600)"; fi
   fi
   case "$KOWORK_GIT_URL" in
-    "")    ok "không khai nơi lưu dự án mới — máy chỉ tham gia dự án có sẵn (kowork join <url-git>); kowork new thì ghi URL" ;;
+    "")    ok "không khai nơi lưu dự án mới — máy chỉ tham gia dự án có sẵn (kowork join <url-git>); kowork new --remote <url-git> thì ghi URL" ;;
     local) ok "dự án mới: local (không remote)" ;;
     *) local tg; tg="$(git_ssh_target "$KOWORK_GIT_URL")"
        if [ -z "$tg" ]; then ok "dự án mới: $KOWORK_GIT_URL/<tên>.git (không phải ssh — không kiểm lời chào)"
@@ -500,90 +504,170 @@ for src, dst in extra.items():
 PY
 }
 
-# ---------- adopt ----------
-cmd_adopt() {
-  local dir="${1:-.}" desc="${2:-(điền mô tả một dòng)}" r name br remote
+# ---------- remote (new / adopt) ----------
+# remote_prep <url> <repo có lịch sử | trống> <tên> <mô tả> <thư-mục người gõ> — kiểm TRƯỚC khi tạo gì:
+#   truy cập · GitHub + token ⇒ tạo repo private (có sẵn + private ⇒ dùng) · remote có nội dung:
+#   repo này đã chứa lịch sử đó ⇒ push tiếp; khác ⇒ dừng; thư mục mới ⇒ dừng, chỉ cách clone (kowork có sẵn / repo thường).
+# Đặt REMOTE, GH, GHPATH. Dừng ⇒ exit 1, chưa tạo gì.
+remote_prep() {
+  local url="$1" r="$2" name="$3" desc="$4" arg="$5" tg rh refs tmp kw=0
+  REMOTE="$(git_effective_url "$url")"; GH=0
+  if [ -n "$(git_ssh_target "$REMOTE")" ]; then check_git_access "$REMOTE" >/dev/null || { check_git_access "$REMOTE"; echo "⇒ dừng (chưa tạo gì)."; exit 1; }; fi
+  tg="$(git_ssh_target "$REMOTE")"; rh="$(git_real_host "${tg% *}")"; GHPATH="$(git_url_path "$REMOTE")"; GHPATH="${GHPATH%.git}"
+  if [ "$rh" = github.com ] && [ -n "$KOWORK_GIT_TOKEN_FILE" ] && [[ "$GHPATH" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]]; then
+    GH=1; github_create "${GHPATH%%/*}" "${GHPATH#*/}" "$desc" || { echo "Chưa có repo trên GitHub ⇒ dừng (chưa tạo gì)."; exit 1; }
+  fi
+  if ! refs="$(GIT_SSH_COMMAND="$(git_ssh_cmd_for "$REMOTE")" timeout 20 git ls-remote "$REMOTE" 2>/dev/null)"; then
+    echo "  (chưa vào được repo $REMOTE — sẽ thử push; máy chủ không tự tạo ⇒ tạo repo RỖNG, PRIVATE rồi push lại)"; return 0; fi
+  [ -z "$refs" ] && { echo "  Remote $REMOTE: rỗng ⇒ push vào đó."; return 0; }
+  if [ -n "$r" ] && git -C "$r" rev-parse -q --verify HEAD >/dev/null; then
+    if GIT_SSH_COMMAND="$(git_ssh_cmd_for "$REMOTE")" timeout 60 git -C "$r" fetch -q "$REMOTE" main 2>/dev/null \
+       && git -C "$r" merge-base --is-ancestor FETCH_HEAD HEAD; then
+      echo "  Remote $REMOTE: đã có nội dung, là lịch sử của chính repo này ⇒ push tiếp."; return 0; fi
+    echo "Remote $REMOTE đã có nội dung KHÁC lịch sử repo này ⇒ dừng, không push đè (chưa tạo gì)."
+    echo "  Đúng repo đó ⇒ kéo về trước (git pull $url main, xử lý xung đột) rồi chạy lại; không ⇒ chọn repo rỗng."; exit 1
+  fi
+  tmp="$(mktemp -d)"
+  GIT_SSH_COMMAND="$(git_ssh_cmd_for "$REMOTE")" timeout 60 git clone -q --depth 1 --filter=blob:none --no-checkout "$REMOTE" "$tmp/r" 2>/dev/null \
+    && git -C "$tmp/r" cat-file -e HEAD:.kowork/STATE.md 2>/dev/null && kw=1
+  rm -rf "$tmp"
+  echo "Remote $REMOTE đã có nội dung ⇒ không tạo dự án mới đè lên (chưa tạo gì)."
+  if [ "$kw" = 1 ]; then echo "  Đó là dự án kowork có sẵn ⇒ tham gia:  git clone $url $arg && cd $arg && kowork"
+  else echo "  Đó là repo thường ⇒ áp kowork, giữ lịch sử:  git clone $url $arg && cd $arg && kowork new   (hỏi chủ repo trước)"; fi
+  exit 1
+}
+remote_push() {   # $1 repo — push main lần đầu; GitHub + token ⇒ bật bảo vệ main (lỗi chỉ báo)
+  if git_q "$1" push -q -u origin main; then echo "  Đã push: $REMOTE"
+  else echo "  CHƯA push được $REMOTE — commit nằm ở máy. Tạo repo RỖNG, PRIVATE trên máy chủ đó rồi: git -C $(tilde "$1") push -u origin main"; exit 1; fi
+  if [ "${GH:-0}" = 1 ]; then github_protect "${GHPATH%%/*}" "${GHPATH#*/}" || true
+  else echo "  Bảo vệ main: tự bật trên máy chủ git (cấm force-push + xoá nhánh main) nếu máy chủ hỗ trợ."; fi
+}
+remote_same() { [ "$(git_effective_url "$1")" = "$(git_effective_url "$2")" ] || [ "$1" = "$2" ]; }
+
+# ---------- adopt: repo git có sẵn ----------
+cmd_adopt() {   # kowork adopt [<thư-mục>] ["<mô tả>"] — giữ cho quen tay; như kowork new trong repo git
   load; cowork_validate || exit 1
   same "$here" "$KOWORK_HOME" || { echo "kowork chưa cài vào $KOWORK_HOME ⇒ chạy: $here/kowork install"; exit 1; }
-  r="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || { echo "$dir không phải repo git ⇒ git init trước (hoặc kowork new cho dự án mới)."; exit 1; }
+  local dir="${1:-.}" r
+  r="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || { echo "$dir không phải repo git ⇒ kowork new $dir (tạo dự án mới ở đó)."; exit 1; }
   same "$r" "$dir" || { echo "Chạy ở gốc repo: kowork adopt $r"; exit 1; }
+  adopt_repo "$r" "${2:-(điền mô tả một dòng)}" "" "$dir"
+}
+adopt_repo() {   # $1 gốc repo · $2 mô tả · $3 url remote (trống = giữ origin đang có) · $4 thư-mục người gõ
+  local r="$1" desc="$2" url="$3" name br old
   name="$(basename "$r")"; [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Tên thư mục chỉ gồm chữ, số, . _ - : $name"; exit 1; }
-  echo "== Áp kowork cho $name ($r)"
+  echo "== Áp kowork cho repo có sẵn $name ($(tilde "$r"))"
   [ -e "$r/.kowork" ] && { echo "  Đã có .kowork/ ⇒ không làm gì (kowork check $r)."; exit 1; }
   [ -e "$r/.cowork" ] && { echo "  LỖI   còn khuôn cũ .cowork/ ⇒ dừng, báo user."; exit 1; }
   [ -z "$(git -C "$r" status --porcelain)" ] || { git -C "$r" status --short | head; echo "  LỖI   có thay đổi chưa commit ⇒ commit/dọn trước (hỏi user)."; exit 1; }
   br="$(git -C "$r" symbolic-ref --short HEAD 2>/dev/null)"
   [ "$br" = main ] || { echo "  LỖI   đang ở nhánh '${br:-?}', kowork chỉ dùng main ⇒ báo user (không tự đổi tên nhánh)."; exit 1; }
   if [ -e "$r/.hermes.md" ] && [ "$(readlink "$r/.hermes.md")" != .kowork/AGENTS.md ]; then echo "  LỖI   đã có .hermes.md riêng ⇒ không ghi đè, báo user."; exit 1; fi
+  REMOTE=""
+  if old="$(git -C "$r" remote get-url origin 2>/dev/null)"; then
+    [ -z "$url" ] || remote_same "$url" "$old" || { echo "  LỖI   repo đã có origin = $old, khác $url ⇒ dừng (đổi origin là việc của user)."; exit 1; }
+    REMOTE="$old"; url=""
+  elif [ -n "$url" ]; then remote_prep "$url" "$r" "$name" "$desc" "${4:-.}"
+  fi
   echo "== Quét bí mật trong mọi file đang có (hook, chế độ toàn bộ)"
   ( cd "$r" && KOWORK_SCAN_ALL=1 "$HOOKS/pre-commit" ) || { echo "  LỖI   repo đang chứa thứ trông giống bí mật (trên) ⇒ không áp, báo user."; exit 1; }
   ok "không thấy bí mật"
-  render_frame adopt "$r" "$name" "$desc" "áp kowork" "\`kowork adopt\` (dự án có sẵn)"
+  render_frame adopt "$r" "$name" "$desc" "áp kowork" "\`kowork new\` trong repo có sẵn"
   ln -sfn .kowork/AGENTS.md "$r/.hermes.md"
-  git -C "$r" config core.hooksPath "$HOOKS" && sua "$name: core.hooksPath=$HOOKS"
+  git -C "$r" config core.hooksPath "$HOOKS" && sua "$name: core.hooksPath=$(tilde "$HOOKS")"
+  [ -n "$url" ] && git -C "$r" remote add origin "$REMOTE"
   set_name_own "$r" "$name"; set_sshcmd "$r" "$name" 1; set_sign "$r" "$name" 1 >/dev/null; repo_register "$r"
   sign_files "$r"
   git -C "$r" add -A && git -C "$r" status --short | sed 's/^/  /'
   git -C "$r" commit -qm "[$KOWORK_AGENT] áp kowork" || { echo "  LỖI   commit bị từ chối (hook ở trên) ⇒ file khung để nguyên, báo user."; exit 1; }
-  if remote="$(git -C "$r" remote get-url origin 2>/dev/null)"; then
-    git_q "$r" push -q -u origin main && echo "  Đã push: $remote" || { echo "  CHƯA push được $remote — commit nằm ở máy; báo user."; exit 1; }
+  if [ -n "$url" ]; then remote_push "$r"
+  elif [ -n "$REMOTE" ]; then git_q "$r" push -q -u origin main && echo "  Đã push: $REMOTE" || { echo "  CHƯA push được $REMOTE — commit nằm ở máy; báo user."; exit 1; }
   fi
-  echo "Xong: $r. Tiếp: điền .kowork/AGENTS.md (Dự án, Đề bài, Người trong dự án) + Bước tiếp theo trong STATE, commit + push (RULES §2)."
+  echo "Xong: $(tilde "$r"). Tiếp: điền .kowork/AGENTS.md (Dự án, Đề bài, Người trong dự án) + Bước tiếp theo trong STATE, commit + push (RULES §2)."
 }
 
-# ---------- new ----------
+# ---------- new: như git init ----------
+new_usage() {
+  echo 'Dùng: kowork new [<thư-mục>] [-m "<mô tả>"] [--remote [<url-git>]]'
+  echo '  không <thư-mục> ⇒ thư mục đang đứng · chưa có ⇒ tạo · tên dự án = tên thư mục'
+  echo '  không --remote ⇒ chỉ ở máy (thêm sau: kowork new --remote <url-git> trong dự án)'
+  echo '  --remote không URL ⇒ <--git-url của máy>/<tên>.git'
+  exit "${1:-2}"
+}
 cmd_new() {
-  local name="${1:-}" desc="${2:-}"; [ -n "$name" ] && [ -n "$desc" ] || { echo 'Dùng: kowork new <tên> "<mô tả một dòng>" [local|<git-url>]'; exit 2; }
+  local dir="" desc="" want=0 url=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -m|--message) [ $# -ge 2 ] || new_usage; desc="$2"; shift 2 ;;
+      -m=*|--message=*) desc="${1#*=}"; shift ;;
+      --remote=*) want=1; url="${1#*=}"; shift ;;
+      --remote) want=1; shift; case "${1:-}" in *://*|*@*:*|*.git) url="$1"; shift ;; esac ;;
+      -h|--help) new_usage 0 ;;
+      local) echo "Bỏ 'local': không --remote là chỉ ở máy."; new_usage ;;
+      -*) echo "Không hiểu: $1"; new_usage ;;
+      *) if [ -n "$dir" ]; then echo "Thừa tham số '$1' (cách gọi cũ? mô tả dùng -m \"…\", remote dùng --remote <url>)."; new_usage; fi
+         dir="$1"; shift ;;
+    esac
+  done
   load; cowork_validate || exit 1
-  local where="${3:-}" remote kind
-  [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Tên chỉ gồm chữ, số, . _ -"; exit 1; }
   same "$here" "$KOWORK_HOME" || { echo "kowork chưa cài vào $KOWORK_HOME ⇒ chạy: $here/kowork install"; exit 1; }
-  local dest="$KOWORK_PROJECTS/$name"
-  [ -e "$dest" ] && { echo "Đã tồn tại: $dest"; exit 1; }
-  if [ -z "$where" ]; then
+  local arg="${dir:-.}" dest name top mode old
+  dest="$(realpath -m "$arg")"; name="$(basename "$dest")"
+  [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Tên dự án = tên thư mục, chỉ gồm chữ, số, . _ - : '$name'"; exit 1; }
+  if [ "$want" = 1 ] && [ -z "$url" ]; then
     case "$KOWORK_GIT_URL" in
-      "") echo "Chưa khai nơi lưu mặc định ⇒ ghi rõ: kowork new $name \"$desc\" <url-git>|local (hoặc kowork config --git-url <tiền-tố>)"; exit 1 ;;
-      local) where=local ;;
-      *) where="$KOWORK_GIT_URL/$name.git" ;;
+      ""|local) echo "--remote không kèm URL cần nơi lưu mặc định ⇒ --remote <url-git>, hoặc kowork config --git-url <tiền-tố>"; exit 1 ;;
+      *) url="$KOWORK_GIT_URL/$name.git" ;;
     esac
   fi
-  case "$where" in
-    local) kind=local; remote="" ;;
-    *://*|*@*:*|/*) kind=git; remote="$(git_effective_url "$where")" ;;
-    *) echo "Nơi lưu: local | <url-git> (vd git@gitlab.com:nhom/$name.git)"; exit 1 ;;
-  esac
-  local gh=0 tg rh path
-  if [ "$kind" = git ]; then
-    if [ -n "$(git_ssh_target "$remote")" ]; then check_git_access "$remote" >/dev/null || { check_git_access "$remote"; echo "⇒ dừng (không tạo gì)."; exit 1; }; fi
-    tg="$(git_ssh_target "$remote")"; rh="$(git_real_host "${tg% *}")"; path="$(git_url_path "$remote")"; path="${path%.git}"
-    if [ "$rh" = github.com ] && [ -n "$KOWORK_GIT_TOKEN_FILE" ] && [[ "$path" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]]; then
-      gh=1; github_create "${path%%/*}" "${path#*/}" "$desc" || { echo "Chưa có repo trên GitHub ⇒ dừng (không tạo gì)."; exit 1; }
-    fi
-    local refs; if refs="$(GIT_SSH_COMMAND="$(git_ssh_cmd_for "$remote")" timeout 20 git ls-remote "$remote" 2>/dev/null)"; then
-      [ -z "$refs" ] || { echo "Remote $remote đã có nội dung ⇒ dừng (cần repo rỗng)."; exit 1; }
-    else echo "  (chưa có repo $remote — sẽ thử push; máy chủ không tự tạo ⇒ tạo repo rỗng, private rồi push lại)"; fi
-  fi
+  [ -e "$dest" ] && [ ! -d "$dest" ] && { echo "$dest là file, không phải thư mục."; exit 1; }
+  local up="$dest"; while [ ! -d "$up" ]; do up="$(dirname "$up")"; done   # thư mục chưa có ⇒ xét cha gần nhất
+  top="$(git -C "$up" rev-parse --show-toplevel 2>/dev/null)"
+  if [ -n "$top" ] && ! same "$top" "$dest"; then echo "$(tilde "$dest") nằm trong repo git $(tilde "$top") ⇒ chạy ở gốc repo đó, hoặc chọn thư mục ngoài repo."; exit 1; fi
 
-  render_frame new "$dest" "$name" "$desc" "tạo dự án" "\`kowork new\` ($kind)"
-  ln -s .kowork/AGENTS.md "$dest/.hermes.md"
+  if [ -n "$top" ] && [ -e "$dest/.kowork/STATE.md" ]; then   # đã là dự án kowork ⇒ như git "Reinitialized"
+    echo "== $name đã là dự án kowork ($(tilde "$dest")) — không tạo lại."
+    if [ -n "$url" ]; then
+      if old="$(git -C "$dest" remote get-url origin 2>/dev/null)"; then
+        remote_same "$url" "$old" || { echo "  LỖI   đã có origin = $old, khác $url ⇒ dừng (đổi origin là việc của user)."; exit 1; }
+      else
+        need_clean "$dest"
+        remote_prep "$url" "$dest" "$name" "$desc" "$arg"
+        git -C "$dest" remote add origin "$REMOTE" && sua "$name: origin = $REMOTE"
+        remote_push "$dest"
+        sign_files "$dest" >/dev/null
+        [ -z "$(git -C "$dest" status --porcelain)" ] || proj_commit "$dest" "thêm workflow kiểm chữ ký (GitHub)" "remote mới trên GitHub ⇒ .github/workflows/kowork-ky.yml"
+      fi
+    fi
+    cd "$dest" && cmd_tai_cho; return
+  fi
+  [ -n "$desc" ] || desc="(điền mô tả một dòng)"
+  if [ -n "$top" ]; then adopt_repo "$dest" "$desc" "$url" "$arg"; return; fi
+
+  # chưa là repo git: thư mục chưa có / trống ⇒ tạo hết; có file ⇒ giữ nguyên file, chỉ commit khung (như git init)
+  mode=new; [ -d "$dest" ] && [ -n "$(ls -A "$dest")" ] && mode=adopt
+  if [ "$mode" = adopt ] && [ -e "$dest/.hermes.md" ] && [ "$(readlink "$dest/.hermes.md")" != .kowork/AGENTS.md ]; then echo "Đã có .hermes.md riêng ⇒ không ghi đè, báo user."; exit 1; fi
+  [ -e "$dest/.kowork" ] && { echo "Đã có .kowork/ nhưng chưa là repo git ⇒ dừng, báo user."; exit 1; }
+  REMOTE=""; GH=0
+  [ -n "$url" ] && remote_prep "$url" "" "$name" "$desc" "$arg"
+  echo "== Tạo dự án $name ở $(tilde "$dest")$([ "$mode" = adopt ] && echo ' (thư mục có sẵn file — giữ nguyên, không add)')"
+  mkdir -p "$dest"
+  render_frame "$mode" "$dest" "$name" "$desc" "tạo dự án" "\`kowork new\` (${REMOTE:-chỉ ở máy})"
+  ln -sfn .kowork/AGENTS.md "$dest/.hermes.md"
   git -C "$dest" init -q -b main
   git -C "$dest" config user.name "$KOWORK_AGENT"; git -C "$dest" config user.email "$KOWORK_EMAIL"
   git -C "$dest" config core.hooksPath "$HOOKS"
   set_sign "$dest" "$name" 1 >/dev/null
-  [ -n "$remote" ] && git -C "$dest" remote add origin "$remote"
-  sign_files "$dest"
-  git -C "$dest" add -A
+  [ -n "$REMOTE" ] && { git -C "$dest" remote add origin "$REMOTE"; set_sshcmd "$dest" "$name" 1 >/dev/null; }
+  sign_files "$dest" >/dev/null
+  if [ "$mode" = new ]; then git -C "$dest" add -A
+  else local f; for f in .kowork .claude/CLAUDE.md .hermes.md .gitignore .gitattributes .github/workflows/kowork-ky.yml; do [ -e "$dest/$f" ] || [ -L "$dest/$f" ] && git -C "$dest" add -- "$f"; done; fi
   git -C "$dest" commit -qm "[$KOWORK_AGENT] khởi tạo $name theo kowork" || { echo "Commit khởi tạo bị từ chối ⇒ xem lỗi hook ở trên."; exit 1; }
   repo_register "$dest"
-  if [ -n "$remote" ]; then
-    [ -n "$KOWORK_GIT_KEY" ] && [ "$(git_ssh_cmd_for "$remote")" != "$(git_ssh_cmd_for local)" ] && git -C "$dest" config core.sshCommand "ssh -i $KOWORK_GIT_KEY -o IdentitiesOnly=yes"
-    if git_q "$dest" push -q -u origin main; then echo "Đã push: $remote"
-    else echo "CHƯA push được $remote — dự án đã tạo ở máy ($dest). Tạo repo RỖNG, PRIVATE trên máy chủ đó rồi: git -C $dest push -u origin main"; exit 1; fi
-    # bảo vệ main trên máy chủ (cấm force-push + xoá) — không bao giờ làm hỏng việc tạo dự án
-    if [ "$gh" = 1 ]; then github_protect "${path%%/*}" "${path#*/}" || true
-    else echo "Bảo vệ main: tự bật trên máy chủ git (cấm force-push + cấm xoá nhánh main) nếu máy chủ hỗ trợ."; fi
-  fi
-  echo "Xong: $dest ($kind). Tiếp: điền Đề bài trong .kowork/AGENTS.md + Bước tiếp theo trong STATE, commit + push (RULES §2)."
+  [ -n "$REMOTE" ] && remote_push "$dest"
+  echo "Xong: $(tilde "$dest") ($([ -n "$REMOTE" ] && echo "$REMOTE" || echo 'chỉ ở máy — thêm remote sau: kowork new --remote <url-git>'))."
+  [ "$mode" = adopt ] && echo "  File có sẵn trong thư mục CHƯA add (như git init) ⇒ git status, add + commit những gì cần (hook quét bí mật)."
+  echo "  Tiếp: điền Đề bài trong .kowork/AGENTS.md + Bước tiếp theo trong STATE, commit + push (RULES §2)."
 }
 github_create() {   # $1 org · $2 repo · $3 mô tả — tạo repo PRIVATE trên GitHub bằng token; không in token
   local tokfile="$KOWORK_GIT_TOKEN_FILE" auth hdr body rc=0
@@ -861,7 +945,7 @@ if [ -z "$cmd" ]; then
       echo "$(tilde "$g"): dự án này ĐÃ dùng kowork trên máy chủ, clone này chưa kéo về ⇒ git pull rồi gõ kowork"
     else
       echo "$(tilde "$g"): repo git, CHƯA dùng kowork (không có .kowork/ ở máy này$([ -n "$u" ] && echo ' lẫn trên máy chủ'))."
-      echo "  Muốn áp kowork cho repo này: kowork adopt   (thêm khung, không đổi nội dung — hỏi chủ repo trước)"
+      echo "  Muốn áp kowork cho repo này: kowork new   (thêm khung, không đổi nội dung — hỏi chủ repo trước)"
     fi
     exit 1
   else

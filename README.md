@@ -38,17 +38,38 @@ git clone https://github.com/rosickyy-cowork/kowork.git ~/.kowork      # repo c�
 ## Cập nhật luật
 **Kéo về có commit lạ** (người push chưa cài kowork, hoặc trông giống bí mật) ⇒ hook `post-merge`/`post-rewrite` in CẢNH BÁO ngay sau `git pull` / `git pull --rebase` (không chặn được — đã vào lịch sử; báo user, đổi bí mật). `~/.kowork` là **bản phát hành**: hook chặn mọi commit ở đó (sửa ở repo nguồn rồi phát hành). `kowork update` — pull `~/.kowork`, in commit mới + dòng "Thay đổi gần đây" của RULES, kiểm lại máy. Có sửa chưa commit / không pull được ⇒ dừng. **Không đụng thiết lập của máy**: mọi thứ của máy nằm ở `~/.config/kowork/` (`config`, `CONTEXT.md`), `~/.kowork` chỉ có code. Mở phiên dự án nào cũng chạy lệnh này trước.
 
-## Tạo dự án
-`kowork new <tên> "<mô tả>" [local|<url-git-đầy-đủ>]` — bỏ trống ⇒ `<KOWORK_GIT_URL>/<tên>.git`.
-- Kiểm ssh vào máy chủ trước; không vào được ⇒ dừng, không tạo gì.
-- Đẩy xong ⇒ **bảo vệ `main`** (cấm force-push + xoá): GitHub + token ⇒ tự bật ruleset `bao-ve-main` (gói miễn phí không hỗ trợ repo private ⇒ báo bỏ qua); máy chủ khác ⇒ in nhắc tự bật. Không bao giờ làm hỏng việc tạo dự án.
-- Repo phải **rỗng, private**. Chưa có: GitHub + `--git-token-file` ⇒ tự tạo; GitLab ⇒ tự tạo khi push; nơi khác ⇒ dự án vẫn tạo ở máy, lệnh in cách push sau khi tạo repo.
+## Tạo dự án — như `git init`
+`kowork new [<thư-mục>] [-m "<mô tả>"] [--remote [<url-git>]]` — không `<thư-mục>` ⇒ thư mục đang đứng; chưa có ⇒ tạo. **Tên dự án = tên thư mục**, đặt ở đâu cũng được.
+
+| Thư mục | `kowork new` |
+|---|---|
+| Chưa có / trống | `git init`, khung `.kowork/`, bật ký, commit đầu |
+| Có file, chưa là repo git | Như trên nhưng **chỉ commit khung**; file có sẵn để nguyên, chưa add (như `git init`); `.gitignore`/`.claude/CLAUDE.md` có sẵn chỉ được thêm dòng |
+| Repo git chưa có kowork | Áp kowork, giữ lịch sử (= `kowork adopt`, dưới) |
+| Đã là dự án kowork | Không tạo lại: đặt cho máy + kiểm (như gõ `kowork`); có `--remote` mà chưa có origin ⇒ thêm remote + push |
+| Nằm trong một repo git khác | Dừng |
+
+**Remote:**
+- **Không `--remote`** ⇒ dự án chỉ ở máy. Thêm sau: đứng trong dự án `kowork new --remote <url-git>`.
+- `--remote` không URL ⇒ `<--git-url của máy>/<tên>.git` (máy chưa khai ⇒ dừng, nhắc ghi URL).
+- Kiểm **trước khi tạo gì**: ssh vào được; GitHub + `--git-token-file` ⇒ tạo repo **private** (có sẵn + private ⇒ dùng; công khai ⇒ dừng). Rồi xem remote:
+
+| Remote | Kết quả |
+|---|---|
+| Rỗng | Push |
+| Chưa có repo (máy chủ không tự tạo) | Dự án vẫn tạo ở máy; báo CHƯA push + lệnh push sau khi tạo repo rỗng, private |
+| Có nội dung — là lịch sử của chính repo đang áp | Push tiếp |
+| Có nội dung — khác lịch sử | Dừng, không push đè, không đổi gì |
+| Có nội dung — thư mục mới | Dừng, không tạo gì; là dự án kowork ⇒ chỉ `git clone <url> <thư-mục> && cd <thư-mục> && kowork`; repo thường ⇒ `… && kowork new` (hỏi chủ repo) |
+| Repo đã có `origin` khác URL | Dừng (đổi origin là việc của user) |
+
+Push xong ⇒ **bảo vệ `main`** (cấm force-push + xoá): GitHub + token ⇒ tự bật ruleset `bao-ve-main` (gói miễn phí không hỗ trợ repo private ⇒ báo bỏ qua); máy chủ khác ⇒ in nhắc tự bật.
 
 ## Áp kowork cho repo có sẵn
-`kowork adopt [<thư-mục>] ["<mô tả>"]` (mặc định thư mục hiện tại) — repo git đang có code ⇒ thêm khung, **không đổi nội dung**:
+`kowork new` trong repo git (hoặc `kowork adopt [<thư-mục>] ["<mô tả>"]`, giữ cho quen tay) ⇒ thêm khung, **không đổi nội dung**:
 - Thêm `.kowork/` (5 file), `.hermes.md`; `.gitignore` / `.gitattributes` chỉ **thêm** dòng còn thiếu; `.claude/CLAUDE.md` có sẵn ⇒ thêm dòng import lên đầu. Đặt hook + tên commit, commit `[ME] áp kowork`, push nếu có remote.
 - Trước khi áp: quét bí mật trong **mọi** file đang có (repo cũ có thể đã chứa sẵn) — thấy ⇒ dừng, không ghi gì.
-- Dừng, không ghi gì khi: không phải repo git (⇒ `git init` hoặc `kowork new`), đã có `.kowork/`, còn `.cowork/`, có thay đổi chưa commit, không ở nhánh `main`, đã có `.hermes.md` riêng.
+- Dừng, không ghi gì khi: đã có `.kowork/`, còn `.cowork/`, có thay đổi chưa commit, không ở nhánh `main`, đã có `.hermes.md` riêng.
 
 ## Tham gia dự án có sẵn
 `kowork join <url-git>` — clone vào thư mục dự án, đặt hook + tên commit (+ khoá ssh), kiểm có `.kowork/`.

@@ -4,6 +4,7 @@ Dự án cowork = repo git có `.kowork/` (AGENTS · STATE · FACTS · TODO · L
 `ME` = `git config user.name` = `<tác-nhân>@<máy>`, đặt trong từng repo (`kowork install` đặt). Làm việc với user (bí mật, xoá, việc phải hỏi): theo ngữ cảnh của máy `~/.config/kowork/CONTEXT.md`.
 
 ## Thay đổi gần đây
+- 2026-12-13 — **`kowork uninstall`**: không `--yes` ⇒ chỉ liệt kê; `--yes` ⇒ gỡ thiết lập trong repo + tệp của kowork, giữ dự án và ngữ cảnh (`--all` xoá cả ngữ cảnh).
 - 2026-12-13 — **ngữ cảnh là một file thật** `~/.config/kowork/CONTEXT.md`: `install --context <file|"chữ">` chép nội dung vào (không liên kết); đã có nội dung khác ⇒ hỏi trước khi ghi đè (`--yes` khi không terminal). Liên kết cũ tự đổi thành bản chép; bỏ khoá `KOWORK_CONTEXT`.
 - 2026-12-13 — **ngữ cảnh ra `~/.config/kowork/CONTEXT.md`** (cạnh `config`): `~/.kowork` chỉ còn code, `kowork update` không đụng thiết lập máy. `.claude/CLAUDE.md` import đường mới. **`kowork adopt`**: áp kowork cho repo git có sẵn (thêm khung, không đổi nội dung).
 - 2026-12-13 — **nhiều người, nhiều ngữ cảnh**: thứ tự RULES > AGENTS của dự án > CONTEXT của máy; chủ dự án quyết chuyện chung; AGENTS có mục "Người trong dự án"; `kowork join <url-git>` để tham gia dự án có sẵn (chỉ cần quyền vào repo đó, không cần token).

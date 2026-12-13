@@ -50,6 +50,12 @@ git clone https://github.com/rosickyy-cowork/kowork.git ~/.kowork      # repo c�
 - Mỗi máy giữ **ngữ cảnh riêng** của mình; chuyện chung của dự án theo `.kowork/AGENTS.md` (chủ dự án, thành viên, quy ước) — RULES "Nhiều người, nhiều ngữ cảnh".
 - Vào xong: đọc `.kowork/AGENTS.md`, thêm mình vào "Người trong dự án", commit + push.
 
+
+## Gỡ khỏi máy
+`kowork uninstall` — **chỉ liệt kê** những gì sẽ gỡ, rồi nhắc gõ `kowork uninstall --yes` để gỡ thật.
+- Gỡ: thiết lập kowork trong các repo ở thư mục dự án (`core.hooksPath`, `user.name`/`user.email` của tác nhân, `core.sshCommand` của khoá khai báo); liên kết skill trỏ vào `~/.kowork`; lệnh `~/.local/bin/kowork`; `~/.config/kowork/config`; `~/.kowork`.
+- **Giữ**: nội dung dự án (`.kowork/`, lịch sử git) và ngữ cảnh `~/.config/kowork/CONTEXT.md` — thêm `--all` để xoá cả ngữ cảnh.
+- `~/.kowork` có sửa chưa commit / commit chưa push ⇒ dừng, không gỡ gì.
 ## Sửa luật
 **Repo này chỉ để tải về dùng — không sửa trực tiếp.** Nguồn nằm trong dự án bàn luật `brain-cowork` (thư mục `san-pham/kowork/`), phát hành sang đây bằng `git subtree push`; sửa thẳng ở đây thì lần phát hành sau bị từ chối.
 Đổi khung (tên file/thư mục kowork quy định) không bao giờ đổi tên nội dung riêng của dự án — xem RULES "Khung và nội dung".

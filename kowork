@@ -13,6 +13,7 @@
 #   kowork adopt [<thư-mục>] ["<mô tả>"]   áp kowork cho repo git có sẵn (thêm khung, không đổi nội dung)
 #   kowork join <url-git>       tham gia dự án có sẵn: clone vào thư mục dự án + hook + tên commit (chỉ cần quyền vào repo đó)
 #   kowork check                chỉ kiểm, không ghi gì
+#   kowork uninstall [--yes] [--all]   gỡ khỏi máy: không --yes ⇒ chỉ liệt kê; --all ⇒ xoá cả ngữ cảnh
 #
 # TUỲ CHỌN install (ghi vào cấu hình; bỏ trống = giữ giá trị cũ)
 #   --agent <tác-nhân>@<máy> (bắt buộc lần đầu) · --email <email> · --projects <thư-mục> (mặc định ~/projects)
@@ -245,6 +246,53 @@ set_name() {   # $1 repo · $2 nhãn · $3 lam — đặt tên commit nếu tr�
   else warn "$2: user.name=$n (không phải $KOWORK_AGENT) — không ghi đè"; fi
 }
 
+# ---------- uninstall ----------
+# Không --yes ⇒ chỉ liệt kê. --yes ⇒ gỡ. --all ⇒ xoá cả ngữ cảnh. Không đụng nội dung dự án (.kowork/, lịch sử git).
+cmd_uninstall() {
+  local yes=0 all=0 a; for a in "$@"; do case "$a" in --yes) yes=1 ;; --all) all=1 ;; *) echo "Tham số lạ: $a (kowork uninstall [--yes] [--all])"; exit 2 ;; esac; done
+  load
+  local K="$KOWORK_HOME" r n v l items=() chan=0
+  echo "== Gỡ kowork khỏi máy này$([ $yes = 0 ] && echo ' — CHỈ LIỆT KÊ, chưa gỡ gì')"
+  # chặn: bản kowork có sửa / commit chưa push ⇒ xoá là mất
+  if [ -d "$K/.git" ]; then
+    [ -z "$(git -C "$K" status --porcelain)" ] || { echo "  LỖI   $(tilde "$K") có thay đổi chưa commit — gỡ sẽ mất:"; git -C "$K" status --short | sed 's/^/          /'; chan=1; }
+    [ -z "$(git -C "$K" log --oneline '@{u}..HEAD' 2>/dev/null)" ] || { echo "  LỖI   $(tilde "$K") có commit chưa push (git -C $K log @{u}..HEAD) — gỡ sẽ mất"; chan=1; }
+  fi
+  echo "-- Thiết lập kowork trong các repo ($(tilde "$KOWORK_PROJECTS")) — repo và .kowork/ giữ nguyên"
+  local repos; mapfile -t repos < <(find -L "$KOWORK_PROJECTS" -maxdepth 3 -name .git 2>/dev/null | sed 's#/\.git$##' | sort -u)
+  for r in "${repos[@]}"; do
+    l=()
+    [ "$(git -C "$r" config --local core.hooksPath)" = "$HOOKS" ] && l+=(core.hooksPath)
+    n="$(git -C "$r" config --local user.name)"; [ -n "$n" ] && [ "$n" = "$KOWORK_AGENT" ] && l+=(user.name)
+    v="$(git -C "$r" config --local user.email)"; [ -n "$v" ] && [ "$v" = "$KOWORK_EMAIL" ] && l+=(user.email)
+    [ -n "$KOWORK_GIT_KEY" ] && [ "$(git -C "$r" config --local core.sshCommand)" = "ssh -i $KOWORK_GIT_KEY -o IdentitiesOnly=yes" ] && l+=(core.sshCommand)
+    [ ${#l[@]} -eq 0 ] && continue
+    echo "  GỠ    $(tilde "$r"): ${l[*]}"
+    [ $yes = 1 ] && [ $chan = 0 ] && for v in "${l[@]}"; do git -C "$r" config --local --unset "$v"; done
+  done
+  echo "-- Tệp của kowork"
+  for l in "$HOME/.claude/skills" "$HOME/.hermes/skills"; do
+    [ -d "$l" ] || continue
+    while IFS= read -r a; do [[ "$(readlink -f "$a")" == "$(readlink -f "$K")"/* ]] && items+=("$a"); done < <(find "$l" -maxdepth 3 -type l 2>/dev/null)
+  done
+  [ -L "$HOME/.local/bin/kowork" ] && [[ "$(readlink -f "$HOME/.local/bin/kowork")" == "$(readlink -f "$K")"/* ]] && items+=("$HOME/.local/bin/kowork")
+  [ -e "$KOWORK_CONFIG_FILE" ] && items+=("$KOWORK_CONFIG_FILE")
+  [ -e "$K" ] && items+=("$K")
+  for a in "${items[@]}"; do echo "  XOÁ   $(tilde "$a")"; done
+  if [ -e "$KOWORK_CTX" ]; then
+    if [ $all = 1 ]; then items+=("$KOWORK_CTX"); echo "  XOÁ   $(tilde "$KOWORK_CTX") (ngữ cảnh — --all; không còn bản nào khác thì MẤT)"
+    else echo "  GIỮ   $(tilde "$KOWORK_CTX") (ngữ cảnh của bạn — thêm --all để xoá)"; fi
+  fi
+  [ $chan = 1 ] && { echo "== Dừng: xử lý LỖI ở trên trước (commit + push, hoặc bỏ thay đổi — hỏi user). Chưa gỡ gì."; exit 1; }
+  if [ $yes = 0 ]; then
+    echo "== Chưa gỡ gì. Để gỡ, gõ:  kowork uninstall --yes$([ -e "$KOWORK_CTX" ] && [ $all = 0 ] && echo "      (xoá cả ngữ cảnh: kowork uninstall --yes --all)")"
+    exit 0
+  fi
+  for a in "${items[@]}"; do rm -rf -- "$a"; done
+  rmdir "$(dirname "$KOWORK_CONFIG_FILE")" 2>/dev/null
+  echo "== Đã gỡ kowork. Dự án (.kowork/, lịch sử git) giữ nguyên; cài lại: git clone <url-kowork> ~/.kowork && ~/.kowork/kowork install"
+}
+
 # ---------- update ----------
 cmd_update() {
   load
@@ -439,6 +487,7 @@ case "$cmd" in
   new)     cmd_new "$@" ;;
   join)    cmd_join "$@" ;;
   adopt)   cmd_adopt "$@" ;;
-  help|-h|--help) sed -n '2,28p' "$here/kowork" | sed 's/^# \{0,1\}//' ;;
+  uninstall) cmd_uninstall "$@" ;;
+  help|-h|--help) sed -n '2,/^set -uo pipefail/p' "$here/kowork" | sed '$d; s/^# \{0,1\}//' ;;
   *) echo "Lệnh lạ: $cmd (kowork help)"; exit 2 ;;
 esac

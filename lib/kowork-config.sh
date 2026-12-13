@@ -4,7 +4,8 @@
 #   KOWORK_AGENT          <tác-nhân>@<máy> — tên commit (bắt buộc)
 #   KOWORK_EMAIL          email commit                      — mặc định <KOWORK_AGENT>.local
 #   KOWORK_PROJECTS       thư mục chứa dự án                — mặc định ~/projects
-#   KOWORK_CONTEXT        file ngữ cảnh riêng của user      — mặc định trống
+#   KOWORK_CONTEXT        file ngữ cảnh nguồn (tuỳ chọn) — ~/.config/kowork/CONTEXT.md sẽ là liên kết tới nó;
+#                         trống ⇒ viết thẳng ngữ cảnh vào ~/.config/kowork/CONTEXT.md — mặc định trống
 #   KOWORK_GIT_URL        tiền tố nơi lưu dự án mới, hoặc "local". Vd: git@github.com:org · git@gitlab.com:nhom
 #                         · ssh://git@host:2222/org · file:///srv/git   (dự án x ⇒ <tiền-tố>/x.git) — mặc định trống
 #   KOWORK_GIT_HOST       tên Host trong ~/.ssh/config dùng THAY máy chủ của KOWORK_GIT_URL (vd github-bot) — chỉ dùng
@@ -14,6 +15,7 @@
 #   KOWORK_GIT_TOKEN_FILE file token để tự tạo repo (hiện hỗ trợ máy chủ GitHub) — mặc định trống
 KOWORK_KEYS="KOWORK_AGENT KOWORK_EMAIL KOWORK_PROJECTS KOWORK_CONTEXT KOWORK_GIT_URL KOWORK_GIT_HOST KOWORK_GIT_USER KOWORK_GIT_KEY KOWORK_GIT_TOKEN_FILE"
 KOWORK_CONFIG_FILE="${KOWORK_CONFIG_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/kowork/config}"
+KOWORK_CTX="$HOME/.config/kowork/CONTEXT.md"   # ngữ cảnh của máy — đường CỐ ĐỊNH (CLAUDE.md của mọi dự án import đường này)
 KOWORK_HOME="${KOWORK_HOME:-$HOME/.kowork}"      # chỗ cài CỐ ĐỊNH; dự án + hook trỏ vào $KOWORK_HOME/_cowork-core
 
 cowork_load_config() {

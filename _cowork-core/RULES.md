@@ -1,9 +1,10 @@
 # RULES — luật cowork
 
 Dự án cowork = repo git có `.kowork/` (AGENTS · STATE · FACTS · TODO · LOG). Nhiều tác nhân, nhiều máy, làm chung qua git.
-`ME` = `git config user.name` = `<tác-nhân>@<máy>`, đặt trong từng repo (`kowork install` đặt). Làm việc với user (bí mật, xoá, việc phải hỏi): theo `CONTEXT.md` cùng thư mục.
+`ME` = `git config user.name` = `<tác-nhân>@<máy>`, đặt trong từng repo (`kowork install` đặt). Làm việc với user (bí mật, xoá, việc phải hỏi): theo ngữ cảnh của máy `~/.config/kowork/CONTEXT.md`.
 
 ## Thay đổi gần đây
+- 2026-12-13 — **ngữ cảnh ra `~/.config/kowork/CONTEXT.md`** (cạnh `config`): `~/.kowork` chỉ còn code, `kowork update` không đụng thiết lập máy. `.claude/CLAUDE.md` import đường mới. **`kowork adopt`**: áp kowork cho repo git có sẵn (thêm khung, không đổi nội dung).
 - 2026-12-13 — **nhiều người, nhiều ngữ cảnh**: thứ tự RULES > AGENTS của dự án > CONTEXT của máy; chủ dự án quyết chuyện chung; AGENTS có mục "Người trong dự án"; `kowork join <url-git>` để tham gia dự án có sẵn (chỉ cần quyền vào repo đó, không cần token).
 - 2026-12-13 — **bỏ hết lối cũ**: kowork chỉ còn khung `.kowork/` (AGENTS · STATE · FACTS · TODO · LOG), luật `RULES.md`, ngữ cảnh `CONTEXT.md`, khuôn `template/`, skill `kowork-project`/`kowork-new`, tạo dự án bằng `kowork new`. Không còn tên cũ, liên kết tương thích, đọc cấu hình cũ hay mục "Chuyển tiếp". Mục mới "Khung và nội dung": đổi khung không đổi tên/nội dung riêng của dự án. Luật cũ (nhận/nhả qua nhánh) chỉ còn là lịch sử, không nằm trong repo này.
 

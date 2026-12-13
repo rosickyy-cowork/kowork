@@ -12,8 +12,7 @@ kowork/
     ├── template/           khung dự án mới
     ├── hooks/              pre-commit chặn commit nhầm bí mật
     ├── skills/             kowork-project, kowork-new
-    ├── CONTEXT.example.md  ví dụ ngữ cảnh riêng của user — chép ra, sửa, khai bằng `install --context`
-    └── CONTEXT.md          (KHÔNG trong git) liên kết tới ngữ cảnh riêng của user
+    └── CONTEXT.example.md  ví dụ ngữ cảnh của máy — chép ra ~/.config/kowork/CONTEXT.md rồi sửa
 ```
 
 ## Cài đặt
@@ -23,19 +22,25 @@ git clone https://github.com/rosickyy-cowork/kowork.git ~/.kowork      # repo c�
 ```
 - **Tối thiểu:** `--agent` + `--context`. `--git-url` và token chỉ cần khi máy **tạo** dự án; máy chỉ **tham gia** dự án có sẵn thì không (xem "Tham gia dự án").
 - **Tên tác nhân** phải phân biệt được giữa mọi người cùng làm (nó nằm trong mỗi commit): vd `claude@may-cua-an`.
-- **Ngữ cảnh riêng** (`--context`): file mô tả bạn — ngôn ngữ, bí mật để đâu, việc phải hỏi, bản đồ máy, nơi đặt repo. Chưa có ⇒ chép `_cowork-core/CONTEXT.example.md` ra chỗ của bạn (tốt nhất là một repo riêng, để mọi máy cùng dùng), sửa, rồi khai.
+- **Ngữ cảnh của máy**: `~/.config/kowork/CONTEXT.md` — mô tả bạn: ngôn ngữ, bí mật để đâu, việc phải hỏi, bản đồ máy, nơi đặt repo. Hai cách: chép `_cowork-core/CONTEXT.example.md` vào đó rồi sửa; hoặc `--context <file>` ⇒ đường đó thành liên kết tới file của bạn (vd trong một repo riêng để nhiều máy cùng dùng). File thật đã có thì `install` không ghi đè.
 - Clone chỗ khác cũng được: `install` tự cài vào **`~/.kowork`** (chỗ cố định mọi dự án trỏ tới), bản tải về xoá được.
 - `install` tạo: cấu hình `~/.config/kowork/config` (không bí mật) · lệnh `~/.local/bin/kowork` · hook + tên commit (+ khoá ssh) cho mọi repo cowork trong thư mục dự án · liên kết ngữ cảnh. Commit thử token giả phải bị hook chặn.
 - **Máy chủ git nào cũng được** — `--git-url` là tiền tố nơi lưu: `git@github.com:org` · `git@gitlab.com:nhom` · `ssh://git@host:2222/org` · `local`. Dự án `x` ⇒ `<tiền-tố>/x.git`.
 - Tuỳ chọn khác: `--git-host <Host>` (tên Host trong `~/.ssh/config` dùng thay máy chủ của `--git-url` — **chỉ khi máy có Host đó**, không có ⇒ dùng máy chủ trong URL) · `--git-user <tài-khoản>` (kiểm lời chào ssh) · `--git-key <khoá-ssh>` (dùng khi đi thẳng tới máy chủ trong URL: đặt `core.sshCommand`, **không cần `~/.ssh/config`**) · `--git-token-file <file>` (tự tạo repo — hiện máy chủ GitHub) · `--projects <thư-mục>` (mặc định `~/projects`) · `--email`. Chạy lại bao nhiêu lần cũng được; không sudo, không đụng git global, không ghi đè tên tác nhân khác.
 
 ## Cập nhật luật
-`kowork update` — pull `~/.kowork`, in commit mới + dòng "Thay đổi gần đây" của RULES, kiểm lại máy. Có sửa chưa commit / không pull được ⇒ dừng. Mở phiên dự án nào cũng chạy lệnh này trước.
+`kowork update` — pull `~/.kowork`, in commit mới + dòng "Thay đổi gần đây" của RULES, kiểm lại máy. Có sửa chưa commit / không pull được ⇒ dừng. **Không đụng thiết lập của máy**: mọi thứ của máy nằm ở `~/.config/kowork/` (`config`, `CONTEXT.md`), `~/.kowork` chỉ có code. Mở phiên dự án nào cũng chạy lệnh này trước.
 
 ## Tạo dự án
 `kowork new <tên> "<mô tả>" [local|<url-git-đầy-đủ>]` — bỏ trống ⇒ `<KOWORK_GIT_URL>/<tên>.git`.
 - Kiểm ssh vào máy chủ trước; không vào được ⇒ dừng, không tạo gì.
 - Repo phải **rỗng, private**. Chưa có: GitHub + `--git-token-file` ⇒ tự tạo; GitLab ⇒ tự tạo khi push; nơi khác ⇒ dự án vẫn tạo ở máy, lệnh in cách push sau khi tạo repo.
+
+## Áp kowork cho repo có sẵn
+`kowork adopt [<thư-mục>] ["<mô tả>"]` (mặc định thư mục hiện tại) — repo git đang có code ⇒ thêm khung, **không đổi nội dung**:
+- Thêm `.kowork/` (5 file), `.hermes.md`; `.gitignore` / `.gitattributes` chỉ **thêm** dòng còn thiếu; `.claude/CLAUDE.md` có sẵn ⇒ thêm dòng import lên đầu. Đặt hook + tên commit, commit `[ME] áp kowork`, push nếu có remote.
+- Trước khi áp: quét bí mật trong **mọi** file đang có (repo cũ có thể đã chứa sẵn) — thấy ⇒ dừng, không ghi gì.
+- Dừng, không ghi gì khi: không phải repo git (⇒ `git init` hoặc `kowork new`), đã có `.kowork/`, còn `.cowork/`, có thay đổi chưa commit, không ở nhánh `main`, đã có `.hermes.md` riêng.
 
 ## Tham gia dự án có sẵn
 `kowork join <url-git>` — clone vào thư mục dự án, đặt hook + tên commit (+ khoá ssh), kiểm có `.kowork/`.
@@ -51,8 +56,8 @@ Sửa ở nguồn ⇒ thêm một dòng vào "Thay đổi gần đây" đầu `_
 ## Tác nhân mới
 1. **Quyền vào git** nơi đặt kowork/dự án: khoá SSH do user gắn vào tài khoản trên máy chủ git (khai bằng `--git-key`, hoặc `Host` trong `~/.ssh/config`). Lần đầu vào máy chủ: so fingerprint host key với trang chính thức của máy chủ trước khi `yes`.
 2. **Cài đặt** (trên) → `kowork check` 0 lỗi.
-3. **Đọc** `~/.kowork/_cowork-core/CONTEXT.md`, `~/.kowork/_cowork-core/RULES.md`.
+3. **Đọc** `~/.config/kowork/CONTEXT.md`, `~/.kowork/_cowork-core/RULES.md`.
 4. **File khởi động chung của mình** — thêm một dòng (Claude `~/.claude/CLAUDE.md`, Hermes `SOUL.md`, Codex `~/.codex/AGENTS.md`…):
-   > Làm việc với user: đọc `~/.kowork/_cowork-core/CONTEXT.md`. Dự án có `.kowork/` ⇒ đọc `.kowork/AGENTS.md` và theo `~/.kowork/_cowork-core/RULES.md`.
+   > Làm việc với user: đọc `~/.config/kowork/CONTEXT.md`. Dự án có `.kowork/` ⇒ đọc `.kowork/AGENTS.md` và theo `~/.kowork/_cowork-core/RULES.md`.
 5. **Skill** (nếu có): đăng ký `~/.kowork/_cowork-core/skills/` (Claude: symlink từng skill vào `~/.claude/skills/`).
 6. Báo user kết quả `kowork check` + tóm tắt 6 điều (RULES).

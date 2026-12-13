@@ -5,7 +5,7 @@ description: Làm việc trong dự án cowork (repo có .kowork/STATE.md) — m
 
 # Dự án cowork — danh sách kiểm
 
-Luật: `~/.kowork/_cowork-core/RULES.md` (số = mục). Làm việc với user: `CONTEXT.md` cùng thư mục.
+Luật: `~/.kowork/_cowork-core/RULES.md` (số = mục). Làm việc với user: ngữ cảnh của máy `~/.config/kowork/CONTEXT.md`.
 
 - **Mở phiên (§1):** `kowork update` · `user.name` = mình · `git status` sạch · `git pull --ff-only` · đọc STATE + 3 mục cuối LOG.
 - **Mỗi việc (§2):** kiểm bằng lệnh thật → STATE nếu đổi → 1 mục cuối LOG (khối liền + dòng trống) → `git add -A` → `git status --short` → commit `[ME] <việc>` lên `main` → push ngay. Bị từ chối ⇒ `pull --rebase`; xung đột ⇒ `rebase --abort`, báo user.

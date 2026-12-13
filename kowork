@@ -10,6 +10,7 @@
 #                               hook + tên commit (+ khoá ssh) cho mọi repo cowork, liên kết ngữ cảnh
 #   kowork update               cập nhật luật: pull ~/.kowork, in thay đổi, kiểm lại máy
 #   kowork new <tên> "<mô tả>" [local|<url-git-đầy-đủ>]   tạo dự án (bỏ trống ⇒ <KOWORK_GIT_URL>/<tên>.git)
+#   kowork adopt [<thư-mục>] ["<mô tả>"]   áp kowork cho repo git có sẵn (thêm khung, không đổi nội dung)
 #   kowork join <url-git>       tham gia dự án có sẵn: clone vào thư mục dự án + hook + tên commit (chỉ cần quyền vào repo đó)
 #   kowork check                chỉ kiểm, không ghi gì
 #
@@ -108,12 +109,17 @@ run_checks() {
   link_check "$HOME/.local/bin/kowork" "$KOWORK_HOME/kowork" "lệnh kowork" "$lam" warn
   [[ ":$PATH:" == *":$HOME/.local/bin:"* ]] || warn "~/.local/bin chưa trong PATH — gọi bằng $(tilde "$KOWORK_HOME")/kowork"
 
-  echo "== Ngữ cảnh riêng (CONTEXT)"
-  if [ -z "$KOWORK_CONTEXT" ]; then
-    [ -L "$CORE/CONTEXT.md" ] && warn "chưa khai --context nhưng còn liên kết $CORE/CONTEXT.md" \
-      || warn "chưa khai ngữ cảnh — chép $(tilde "$CORE")/CONTEXT.example.md ra chỗ của bạn, sửa, rồi kowork install --context <file>"
-  elif [ ! -r "$KOWORK_CONTEXT" ]; then bad "không đọc được file ngữ cảnh $KOWORK_CONTEXT"
-  else link_check "$CORE/CONTEXT.md" "$KOWORK_CONTEXT" "ngữ cảnh" "$lam" bad; fi
+  echo "== Ngữ cảnh của máy ($(tilde "$KOWORK_CTX"))"
+  if [ -L "$CORE/CONTEXT.md" ]; then   # chỗ cũ (trong ~/.kowork) ⇒ dời sang ~/.config/kowork — chỉ là liên kết, không mất gì
+    if [ ! -e "$KOWORK_CTX" ] && [ ! -L "$KOWORK_CTX" ]; then
+      mkdir -p "$(dirname "$KOWORK_CTX")" && ln -s "${KOWORK_CONTEXT:-$(readlink -f "$CORE/CONTEXT.md")}" "$KOWORK_CTX"; fi
+    rm -f "$CORE/CONTEXT.md" && sua "dời ngữ cảnh: bỏ liên kết cũ $(tilde "$CORE")/CONTEXT.md (nay ở $(tilde "$KOWORK_CTX"))"
+  fi
+  if [ -n "$KOWORK_CONTEXT" ] && ! same "$KOWORK_CONTEXT" "$KOWORK_CTX"; then
+    if [ ! -r "$KOWORK_CONTEXT" ]; then bad "không đọc được file ngữ cảnh $KOWORK_CONTEXT"
+    else link_check "$KOWORK_CTX" "$KOWORK_CONTEXT" "ngữ cảnh" "$lam" bad; fi
+  elif [ -f "$KOWORK_CTX" ]; then ok "ngữ cảnh: $(tilde "$KOWORK_CTX")$([ -L "$KOWORK_CTX" ] && echo " → $(tilde "$(readlink "$KOWORK_CTX")")")"
+  else warn "chưa có ngữ cảnh — cp $(tilde "$CORE")/CONTEXT.example.md $(tilde "$KOWORK_CTX") rồi sửa (hoặc kowork install --context <file>)"; fi
 
   echo "== Nơi lưu dự án + truy cập git"
   if [ -n "$KOWORK_GIT_KEY" ]; then
@@ -156,6 +162,7 @@ run_checks() {
     set_name "$r" "$t" "$lam"
     set_sshcmd "$r" "$t" "$lam"
     if [ ! -f "$r/.kowork/STATE.md" ]; then bad "$t: khuôn cũ .cowork/ — kowork không hỗ trợ nữa, chuyển sang .kowork/ (báo user)"
+    elif grep -qs '_cowork-core/CONTEXT.md' "$r/.claude/CLAUDE.md"; then bad "$t: .claude/CLAUDE.md đọc ngữ cảnh ở đường cũ ⇒ sửa thành @~/.config/kowork/CONTEXT.md, commit (RULES §2)"
     elif ! git -C "$r" check-attr merge -- .kowork/LOG.md | grep -q ': union$'; then warn "$t: thiếu .gitattributes '.kowork/LOG.md merge=union' (chép từ _cowork-core/template/gitattributes)"; fi
     if git -C "$r" remote get-url origin >/dev/null 2>&1; then
       timeout 20 bash -c '. "$1"; git_q "$2" ls-remote -q origin HEAD' _ "$here/lib/kowork-config.sh" "$r" >/dev/null 2>&1 && ok "$t: remote vào được" || bad "$t: không vào được remote $(git -C "$r" remote get-url origin)"
@@ -246,6 +253,69 @@ cmd_join() {
   echo "Xong: $dest. Tiếp: đọc .kowork/AGENTS.md (luật dự án, mục \"Người trong dự án\") — chưa có tên mình ⇒ thêm dòng, commit + push (RULES §2)."
 }
 
+# ---------- dựng khung .kowork/ từ template/ ----------
+# render_frame <new|adopt> <thư-mục> <tên> <mô tả> <việc (LOG)> <chi tiết (LOG)>
+#   new   ⇒ ghi mọi file khung (thư mục rỗng).
+#   adopt ⇒ ghi .kowork/*; .claude/CLAUDE.md: chưa có ⇒ tạo, có ⇒ thêm dòng import còn thiếu lên đầu;
+#           .gitignore / .gitattributes: chỉ THÊM dòng còn thiếu vào cuối — không xoá/sửa dòng nào của dự án.
+render_frame() {
+  mkdir -p "$2/.kowork" "$2/.claude"
+  CORE_REV="$(git -C "$KOWORK_HOME" rev-parse --short HEAD)" NOW="$(date '+%F %H:%M')" \
+  python3 - "$CORE/template" "$@" "$KOWORK_AGENT" "${DE_BAI:-(điền lời user nguyên văn)}" \
+            "$(tilde "$KOWORK_HOME")" "$(git -C "$KOWORK_HOME" remote get-url origin 2>/dev/null)" <<'PY'
+import os, sys
+tpl, mode, dest, name, desc, viec, chitiet, agent, debai, home, url = sys.argv[1:]
+sub = {"{{TEN}}": name, "{{MO_TA}}": desc, "{{AGENT}}": agent, "{{DE_BAI}}": debai, "{{VIEC}}": viec, "{{CHI_TIET}}": chitiet,
+       "{{NGAY}}": os.environ["NOW"], "{{CORE}}": os.environ["CORE_REV"],
+       "{{KOWORK}}": home, "{{CORE_DIR}}": home + "/_cowork-core", "{{CORE_URL}}": url or "<remote>/kowork.git"}
+def text(src):
+    t = open(os.path.join(tpl, src), encoding="utf-8").read()
+    for k, v in sub.items(): t = t.replace(k, v)
+    return t
+def write(dst, t): open(os.path.join(dest, dst), "w", encoding="utf-8").write(t)
+for f in ("AGENTS.md", "STATE.md", "FACTS.md", "TODO.md", "LOG.md"): write(".kowork/" + f, text(f))
+extra = {"CLAUDE.md": ".claude/CLAUDE.md", "gitignore": ".gitignore", "gitattributes": ".gitattributes"}
+for src, dst in extra.items():
+    p = os.path.join(dest, dst)
+    if mode == "new" or not os.path.exists(p): write(dst, text(src)); continue
+    old = open(p, encoding="utf-8").read(); have = set(old.splitlines())
+    want = [l for l in text(src).splitlines() if l.strip() and l not in have]
+    if not want: continue
+    if src == "CLAUDE.md": write(dst, "\n".join(want) + "\n" + old)
+    else: write(dst, old + ("" if old.endswith("\n") or not old else "\n") + "\n# kowork\n" + "\n".join(l for l in want if not l.startswith("#")) + "\n")
+PY
+}
+
+# ---------- adopt ----------
+cmd_adopt() {
+  local dir="${1:-.}" desc="${2:-(điền mô tả một dòng)}" r name br remote
+  load; cowork_validate || exit 1
+  same "$here" "$KOWORK_HOME" || { echo "kowork chưa cài vào $KOWORK_HOME ⇒ chạy: $here/kowork install"; exit 1; }
+  r="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || { echo "$dir không phải repo git ⇒ git init trước (hoặc kowork new cho dự án mới)."; exit 1; }
+  same "$r" "$dir" || { echo "Chạy ở gốc repo: kowork adopt $r"; exit 1; }
+  name="$(basename "$r")"; [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Tên thư mục chỉ gồm chữ, số, . _ - : $name"; exit 1; }
+  echo "== Áp kowork cho $name ($r)"
+  [ -e "$r/.kowork" ] && { echo "  Đã có .kowork/ ⇒ không làm gì (kowork check)."; exit 1; }
+  [ -e "$r/.cowork" ] && { echo "  LỖI   còn khuôn cũ .cowork/ ⇒ dừng, báo user."; exit 1; }
+  [ -z "$(git -C "$r" status --porcelain)" ] || { git -C "$r" status --short | head; echo "  LỖI   có thay đổi chưa commit ⇒ commit/dọn trước (hỏi user)."; exit 1; }
+  br="$(git -C "$r" symbolic-ref --short HEAD 2>/dev/null)"
+  [ "$br" = main ] || { echo "  LỖI   đang ở nhánh '${br:-?}', kowork chỉ dùng main ⇒ báo user (không tự đổi tên nhánh)."; exit 1; }
+  if [ -e "$r/.hermes.md" ] && [ "$(readlink "$r/.hermes.md")" != .kowork/AGENTS.md ]; then echo "  LỖI   đã có .hermes.md riêng ⇒ không ghi đè, báo user."; exit 1; fi
+  echo "== Quét bí mật trong mọi file đang có (hook, chế độ toàn bộ)"
+  ( cd "$r" && KOWORK_SCAN_ALL=1 "$HOOKS/pre-commit" ) || { echo "  LỖI   repo đang chứa thứ trông giống bí mật (trên) ⇒ không áp, báo user."; exit 1; }
+  ok "không thấy bí mật"
+  render_frame adopt "$r" "$name" "$desc" "áp kowork" "\`kowork adopt\` (dự án có sẵn)"
+  ln -sfn .kowork/AGENTS.md "$r/.hermes.md"
+  git -C "$r" config core.hooksPath "$HOOKS" && sua "$name: core.hooksPath=$HOOKS"
+  set_name "$r" "$name" 1; set_sshcmd "$r" "$name" 1
+  git -C "$r" add -A && git -C "$r" status --short | sed 's/^/  /'
+  git -C "$r" commit -qm "[$KOWORK_AGENT] áp kowork" || { echo "  LỖI   commit bị từ chối (hook ở trên) ⇒ file khung để nguyên, báo user."; exit 1; }
+  if remote="$(git -C "$r" remote get-url origin 2>/dev/null)"; then
+    git_q "$r" push -q -u origin main && echo "  Đã push: $remote" || { echo "  CHƯA push được $remote — commit nằm ở máy; báo user."; exit 1; }
+  fi
+  echo "Xong: $r. Tiếp: điền .kowork/AGENTS.md (Dự án, Đề bài, Người trong dự án) + Bước tiếp theo trong STATE, commit + push (RULES §2)."
+}
+
 # ---------- new ----------
 cmd_new() {
   local name="${1:-}" desc="${2:-}"; [ -n "$name" ] && [ -n "$desc" ] || { echo 'Dùng: kowork new <tên> "<mô tả một dòng>" [local|<git-url>]'; exit 2; }
@@ -278,22 +348,7 @@ cmd_new() {
     else echo "  (chưa có repo $remote — sẽ thử push; máy chủ không tự tạo ⇒ tạo repo rỗng, private rồi push lại)"; fi
   fi
 
-  mkdir -p "$dest/.kowork" "$dest/.claude"
-  CORE_REV="$(git -C "$KOWORK_HOME" rev-parse --short HEAD)" NOW="$(date '+%F %H:%M')" \
-  python3 - "$CORE/template" "$dest" "$name" "$desc" "$KOWORK_AGENT" "$kind" "${DE_BAI:-(điền lời user nguyên văn)}" \
-            "$(tilde "$KOWORK_HOME")" "$(git -C "$KOWORK_HOME" remote get-url origin 2>/dev/null)" <<'PY'
-import os, sys
-mau, dest, name, desc, agent, where, debai, home, url = sys.argv[1:]
-sub = {"{{TEN}}": name, "{{MO_TA}}": desc, "{{AGENT}}": agent, "{{NOI}}": where, "{{DE_BAI}}": debai,
-       "{{NGAY}}": os.environ["NOW"], "{{CORE}}": os.environ["CORE_REV"],
-       "{{KOWORK}}": home, "{{CORE_DIR}}": home + "/_cowork-core", "{{CORE_URL}}": url or "<remote>/kowork.git"}
-out = {"AGENTS.md": ".kowork/AGENTS.md", "STATE.md": ".kowork/STATE.md", "FACTS.md": ".kowork/FACTS.md",
-       "TODO.md": ".kowork/TODO.md", "LOG.md": ".kowork/LOG.md", "CLAUDE.md": ".claude/CLAUDE.md", "gitignore": ".gitignore", "gitattributes": ".gitattributes"}
-for src, dst in out.items():
-    t = open(os.path.join(mau, src), encoding="utf-8").read()
-    for k, v in sub.items(): t = t.replace(k, v)
-    open(os.path.join(dest, dst), "w", encoding="utf-8").write(t)
-PY
+  render_frame new "$dest" "$name" "$desc" "tạo dự án" "\`kowork new\` ($kind)"
   ln -s .kowork/AGENTS.md "$dest/.hermes.md"
   git -C "$dest" init -q -b main
   git -C "$dest" config user.name "$KOWORK_AGENT"; git -C "$dest" config user.email "$KOWORK_EMAIL"
@@ -351,6 +406,7 @@ case "$cmd" in
   update)  cmd_update ;;
   new)     cmd_new "$@" ;;
   join)    cmd_join "$@" ;;
+  adopt)   cmd_adopt "$@" ;;
   help|-h|--help) sed -n '2,28p' "$here/kowork" | sed 's/^# \{0,1\}//' ;;
   *) echo "Lệnh lạ: $cmd (kowork help)"; exit 2 ;;
 esac

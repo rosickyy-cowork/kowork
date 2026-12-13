@@ -6,7 +6,8 @@ set -u
 fail=0
 say() { echo "pre-commit: $*" >&2; fail=1; }
 
-files="$(git diff --cached --name-only --diff-filter=ACMR)"
+# KOWORK_SCAN_ALL=1 ⇒ quét MỌI file git đang theo dõi (kowork adopt dùng trước khi áp cho repo có sẵn).
+if [ -n "${KOWORK_SCAN_ALL:-}" ]; then files="$(git ls-files)"; else files="$(git diff --cached --name-only --diff-filter=ACMR)"; fi
 
 # 1. Đường dẫn không bao giờ được vào git (kể cả khi bị git add -f)
 while IFS= read -r f; do
@@ -36,9 +37,10 @@ while IFS= read -r f; do
 done <<< "$files"
 
 if [ "$fail" -ne 0 ]; then
+  [ -n "${KOWORK_SCAN_ALL:-}" ] && { echo "pre-commit: repo ĐANG chứa (đã commit từ trước) — gỡ khỏi file + đổi bí mật đó (đã lộ trong lịch sử git)." >&2; exit 1; }
   cat >&2 <<'EOF'
 pre-commit: TỪ CHỐI commit.
-  - Bí mật: để ngoài dự án (Vaultwarden, ~/.config/... quyền 600); chỉ ghi *nằm ở đâu* / *cách vào*.
+  - Bí mật: để ngoài dự án (kho mật khẩu, ~/.config/... quyền 600); chỉ ghi *nằm ở đâu* / *cách vào*.
   - Dữ liệu nhạy cảm: để trong .kowork/private/ (git bỏ qua).
   Bỏ file khỏi commit: git restore --staged <file>
 EOF

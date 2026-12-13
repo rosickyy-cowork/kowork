@@ -1,8 +1,8 @@
 <!--
-VÍ DỤ ngữ cảnh riêng của user — chép ra, sửa thành của bạn, rồi khai cho kowork:
-  cp ~/.kowork/_cowork-core/CONTEXT.example.md <chỗ của bạn>/CONTEXT.md   # vd một repo riêng của bạn
-  kowork install --context <chỗ của bạn>/CONTEXT.md
-kowork tạo liên kết ~/.kowork/_cowork-core/CONTEXT.md → file của bạn; mọi dự án đọc qua đường đó.
+VÍ DỤ ngữ cảnh của máy — chép ra, sửa thành của bạn:
+  cp ~/.kowork/_cowork-core/CONTEXT.example.md ~/.config/kowork/CONTEXT.md     # viết thẳng ở đó, hoặc:
+  kowork install --context <file của bạn>      # ~/.config/kowork/CONTEXT.md thành liên kết tới file đó (vd file trong repo riêng của bạn)
+Mọi dự án đọc ~/.config/kowork/CONTEXT.md (CLAUDE.md của dự án import đường này). kowork update không bao giờ đụng file này.
 
 Ngữ cảnh khác luật: RULES.md là luật chung (ai dùng kowork cũng như nhau); file này là chuyện của RIÊNG bạn —
 bạn là ai, máy nào, việc gì phải hỏi. Vì vậy nó không nằm trong kowork.

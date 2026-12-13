@@ -13,9 +13,9 @@
 #   kowork new <tên> "<mô tả>" [local|<url-git-đầy-đủ>]   tạo dự án (bỏ trống ⇒ <KOWORK_GIT_URL>/<tên>.git)
 #   kowork adopt [<thư-mục>] ["<mô tả>"]   áp kowork cho repo git có sẵn (thêm khung, không đổi nội dung)
 #   kowork join <url-git>       tham gia dự án có sẵn: clone vào thư mục dự án + hook + tên commit (chỉ cần quyền vào repo đó)
-#   kowork check                chỉ kiểm máy, không ghi gì
+#   kowork check [<dự-án>]      chỉ kiểm, không ghi gì: máy + dự án (đường dẫn, hoặc dự án đang đứng trong)
 #   kowork  (không tham số, đứng trong dự án) = kowork audit
-#   kowork audit                kiểm DỰ ÁN HIỆN TẠI: thiết lập + chữ ký mọi commit từ mốc bật ký (cả commit trên máy chủ chưa kéo về)
+#   kowork audit [<dự-án>]      kiểm MỘT DỰ ÁN (mặc định dự án đang đứng): thiết lập + chữ ký mọi commit từ mốc bật ký (cả commit trên máy chủ chưa kéo về)
 #   kowork audit --huy <mã>     user quyết HUỶ commit lạ: git revert + ghi .kowork/da-xem + LOG, commit + push
 #   kowork audit --da-xem <mã> "<lý do>"   user quyết CHẤP NHẬN commit lạ (ghi .kowork/da-xem + LOG), commit + push
 #   kowork signers              xem danh sách khoá ký của dự án + dòng khoá của máy này (gửi chủ dự án)
@@ -650,6 +650,7 @@ cmd_signers() {
 # ---------- audit ----------
 cmd_audit() {
   load
+  if [ $# -gt 0 ] && [[ "$1" != --* ]]; then [ -d "$1" ] || { echo "Không có thư mục $1"; exit 1; }; cd "$1" || exit 1; shift; fi
   local r; r="$(proj_root)" || exit 1; cd "$r" || exit 1
   local name; name="$(basename "$r")"
   case "${1:-}" in
@@ -741,7 +742,12 @@ case "$cmd" in
            else parse_flags "$@"; load
              same "$here" "$KOWORK_HOME" && [ -r "$KOWORK_CONFIG_FILE" ] || { echo "Chưa cài kowork ⇒ cài trước: git clone <url-kowork> ~/.kowork && ~/.kowork/kowork install --agent <tác-nhân>@<máy>"; exit 1; }
              run_checks 1; [ $loi -eq 0 ]; fi ;;
-  check)   [ $# -eq 0 ] || parse_flags "$@"; load; run_checks 0; [ $loi -eq 0 ] ;;
+  check)   du_an=""; if [ $# -gt 0 ] && [[ "$1" != --* ]]; then du_an="$1"; shift
+             ( cd "$du_an" 2>/dev/null && proj_root >/dev/null ) || { echo "$du_an không phải dự án kowork (cần .kowork/STATE.md)"; exit 1; }
+           elif proj_root >/dev/null 2>&1; then du_an="$PWD"; fi
+           [ $# -eq 0 ] || parse_flags "$@"; load; run_checks 0; m=$loi
+           if [ -n "$du_an" ]; then echo; ( loi=0; canh=0; cmd_audit "$du_an" ); a=$?; else a=0; fi
+           [ $m -eq 0 ] && [ $a -eq 0 ] ;;
   update)  cmd_update ;;
   new)     cmd_new "$@" ;;
   join)    cmd_join "$@" ;;

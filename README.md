@@ -59,7 +59,9 @@ git clone https://github.com/rosickyy-cowork/kowork.git ~/.kowork      # repo c�
 
 
 ## Kiểm dự án — gõ `kowork`
-Đứng trong một dự án, gõ **`kowork`** (= `kowork audit`) ⇒ in: hook, tên commit, ký commit, khoá máy có trong danh sách chưa, cách ly; `fetch` rồi so với máy chủ; **chữ ký mọi commit** từ mốc bật ký (cả commit trên máy chủ chưa kéo về). Có commit lạ ⇒ LỖI kèm mã · tác giả · lý do và lệnh xử lý.
+Đứng trong một dự án, gõ **`kowork`** (= `kowork audit`; ở chỗ khác: `kowork audit <dự-án>`) ⇒ in: hook, tên commit, ký commit, khoá máy có trong danh sách chưa, cách ly; `fetch` rồi so với máy chủ; **chữ ký mọi commit** từ mốc bật ký (cả commit trên máy chủ chưa kéo về). Có commit lạ ⇒ LỖI kèm mã · tác giả · lý do và lệnh xử lý.
+
+`kowork check [<dự-án>]` = kiểm máy, rồi kiểm luôn dự án (đường dẫn, hoặc dự án đang đứng trong) — `kowork update` gọi lệnh này nên mở phiên là kiểm luôn dự án đang làm.
 
 ## Ký commit — phát hiện người chưa cài kowork / làm giả
 - **Khoá:** `install` tạo khoá ký riêng của máy `~/.config/kowork/signing_key` (600) và đặt ký tự động cho mọi dự án (`commit.gpgsign`). Không cần làm gì thêm khi commit.

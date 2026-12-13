@@ -4,6 +4,7 @@ Dự án cowork = repo git có `.kowork/` (AGENTS · STATE · FACTS · TODO · L
 `ME` = `git config user.name` = `<tác-nhân>@<máy>`, đặt trong từng repo (`kowork install` đặt). Làm việc với user (bí mật, xoá, việc phải hỏi): theo ngữ cảnh của máy `~/.config/kowork/CONTEXT.md`.
 
 ## Thay đổi gần đây
+- 2026-12-13 — **`kowork check [<dự-án>]`**: có đường dẫn, hoặc đứng trong dự án ⇒ kiểm máy **và** dự án đó (= `kowork audit <dự-án>`: thiết lập, chữ ký mọi commit, cách ly). `kowork update` lúc mở phiên vì vậy kiểm luôn dự án đang làm.
 - 2026-12-13 — **ký commit**: mỗi máy một khoá ký (`~/.config/kowork/signing_key`, `install` tạo), mọi commit trong dự án tự ký. Danh sách khoá hợp lệ `.kowork/allowed_signers` (chủ dự án: `kowork signers init|add|remove`). Kiểm: `pre-push` **chặn** commit không ký hợp lệ; `post-merge`/`post-rewrite` **cảnh báo + cách ly** (commit mới bị chặn tới khi user xử lý); `kowork` (không tham số, trong dự án) = `kowork audit` kiểm cả lịch sử; repo trên GitHub ⇒ workflow mở Issue. User xử lý: `kowork audit --huy <mã>` (revert) / `--da-xem <mã> "<lý do>"`.
 - 2026-12-13 — **hook cảnh báo khi pull**: `post-merge` + `post-rewrite` quét commit vừa kéo về (bí mật, commit không dạng `[tác-nhân@máy]` = người push có thể chưa cài kowork) ⇒ CẢNH BÁO, báo user ngay. Bộ quét dùng chung `hooks/kowork-scan.sh`.
 - 2026-12-13 — **`kowork config`**: xem thiết lập + ngữ cảnh (không tham số), hoặc đổi (`--context`, `--git-url`…) sau khi cài; `install` chỉ còn cho lần cài đầu / sửa máy.

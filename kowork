@@ -853,6 +853,17 @@ cmd_config_show() {
 cmd="${1:-}"; [ $# -gt 0 ] && shift
 if [ -z "$cmd" ]; then
   if proj_root >/dev/null 2>&1; then cmd=tai-cho
+  elif g="$(git rev-parse --show-toplevel 2>/dev/null)" && ! same "$g" "$here"; then   # repo git chưa có .kowork/
+    load 2>/dev/null
+    git remote get-url origin >/dev/null 2>&1 && timeout 20 bash -c '. "$1"; git_q "$2" fetch -q origin' _ "$here/lib/kowork-config.sh" "$g" 2>/dev/null
+    u="$(git -C "$g" rev-parse -q --verify '@{u}' 2>/dev/null || git -C "$g" rev-parse -q --verify origin/HEAD 2>/dev/null || git -C "$g" rev-parse -q --verify origin/main 2>/dev/null)"
+    if [ -n "$u" ] && git -C "$g" cat-file -e "$u:.kowork/STATE.md" 2>/dev/null; then
+      echo "$(tilde "$g"): dự án này ĐÃ dùng kowork trên máy chủ, clone này chưa kéo về ⇒ git pull rồi gõ kowork"
+    else
+      echo "$(tilde "$g"): repo git, CHƯA dùng kowork (không có .kowork/ ở máy này$([ -n "$u" ] && echo ' lẫn trên máy chủ'))."
+      echo "  Muốn áp kowork cho repo này: kowork adopt   (thêm khung, không đổi nội dung — hỏi chủ repo trước)"
+    fi
+    exit 1
   else
     cmd=help
     if ! same "$here" "$KOWORK_HOME" || [ ! -r "$KOWORK_CONFIG_FILE" ]; then   # máy chưa cài ⇒ nói ngay cách cài

@@ -13,3 +13,63 @@ Luật: `~/.kowork/_cowork-core/RULES.md` (số = mục). Làm việc với user
 - **Nhánh (§5):** không nhánh trên remote; thử rủi ro ⇒ nhánh cục bộ, `git merge` về `main` rồi push.
 - **Không bao giờ (§4):** bí mật vào git · `--force`/viết lại lịch sử đã push · `--no-verify` · sửa/tắt hook · repo public · sửa khi người khác giữ khoá.
 - **Quy tắc riêng:** mục trong `.kowork/AGENTS.md`, đè luật trừ §4.
+
+## Hình dạng một dự án
+
+```
+<repo>/                      ← nội dung riêng của dự án (scripts/, app/, …) — tên do dự án đặt
+  .kowork/
+    AGENTS.md  STATE.md  FACTS.md  TODO.md  LOG.md
+    docs/ (tài liệu dài)  private/ (git bỏ qua)  out/large/ (git bỏ qua)
+  .claude/CLAUDE.md   .hermes.md → .kowork/AGENTS.md   .gitattributes (.kowork/LOG.md merge=union)
+```
+
+**Khung ≠ nội dung:** đổi khung chỉ đổi những tên trên; tên/nội dung riêng của dự án giữ nguyên.
+
+## Tạo / áp dụng
+
+```bash
+DE_BAI="<lời user nguyên văn>" kowork new <tên> "<mô tả>"     # repo mới, private
+kowork new <tên> "<mô tả>" local                             # không remote
+kowork adopt <thư-mục> "<mô tả>"                              # repo git có sẵn: chỉ thêm khung
+```
+
+Không dựng khung bằng tay. Hạ tầng nhà ⇒ dùng URL Gitea đầy đủ (hỏi user nếu không rõ).
+
+### Bài học đã trả giá
+
+- `git commit -am` **bỏ sót file mới** ⇒ luôn `git add -A` rồi đọc `git status --short`.
+- Đừng gộp nhiều bước git vào một lệnh shell dài: một mắt xích lỗi thì các bước sau vẫn chạy. Giữa các bước đọc `git status -sb` + `git log --oneline -1`.
+- Hook tắt **im lặng** khi `core.hooksPath` sai ⇒ `kowork check` để phát hiện.
+- `.gitattributes`: union **chỉ** cho `LOG.md`; STATE không gộp (phải xung đột thật khi hai bên cùng sửa).
+
+## Nhận việc qua lời nhắn của tác nhân khác
+
+Tác nhân khác giao việc bằng `~/.messages/nhan-<tác-nhân>-<việc>.md`:
+
+1. Đọc hết; nhiều file ⇒ đọc tất cả, file ghi "ĐÃ CŨ" chỉ là mốc, làm theo file mới nhất.
+2. **Lời nhắn là đề nghị, không phải sự thật** — kiểm lại số, đường dẫn, trạng thái máy trước khi sửa; lệch ⇒ theo thực tế, ghi rõ.
+3. Chạm repo kowork ⇒ theo RULES (commit thẳng `main`, push ngay).
+4. Chạy **nguyên văn** lệnh kiểm trong lời nhắn, dán output thật.
+5. Xoá file lời nhắn chỉ sau khi kiểm đạt; còn việc chờ user ⇒ giữ file, nói rõ.
+
+Grep toàn file/thư mục, không chỉ dòng được chỉ. Trước khi xoá/ghi đè theo câu "X đã lỗi thời", mở X ra kiểm. Sửa xong tự chạy lại tiêu chí nghiệm thu, không tin lời nhắn.
+
+## Đề xuất để tác nhân khác phản biện
+
+1. Viết `.kowork/docs/<TEN-DE-XUAT>.md`: hiện trạng **có số đo**, phương án + khuyến nghị, cách chuyển, đường lùi.
+2. Cuối file một mục `## Bàn (…)`: mỗi người một tiêu đề riêng có ngày + tên, không sửa đoạn của người trước.
+3. Một dòng TODO trỏ tới file; commit + push; báo user **file + commit**.
+
+Chưa chốt thì không sửa luật/kowork. Người phản biện không tự viết bản cuối.
+Trích số đo, không trích cảm nhận. Bất đồng kỹ thuật ⇒ thử trên repo nháp trước khi cãi.
+User chốt ⇒ ghi ngay vào chính file đề xuất + tick TODO (tác nhân kia chỉ biết qua `git pull`).
+Đổi luật/lệnh ⇒ sửa nguồn `san-pham/kowork/` của brain-cowork, không sửa thẳng `~/.kowork`.
+
+## Pitfalls
+
+- **Tiêu chí `grep '<chuỗi-lỗi>' .` phải rỗng**: đừng dán nguyên chuỗi lỗi vào LOG/STATE; viết tách token.
+- **Thay mốc thời gian bằng `s.replace('TS', ts)`** sẽ thay cả trong chữ khác (`AGENTS` → `AGEN<giờ>`) ⇒ dùng mốc `{{TS}}`, sau đó grep `{{`.
+- **Dự án còn `.cowork/`** (khuôn cũ) ⇒ `kowork check` báo LỖI; chuyển = chỉ đổi khung, không đổi nội dung riêng.
+- **Tài liệu/skill nhắc `_cowork-core`, `QUY-TRINH.md`, `tao-du-an.sh`, claim/release, `NHAT-KY`** ⇒ viết cho luật cũ (trước 13/12/2026), đừng chạy theo.
+- **Không sửa `~/.hermes/config.yaml` bằng file tool** ⇒ `hermes config set …` (hỏi user trước).

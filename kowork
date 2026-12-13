@@ -110,6 +110,10 @@ run_checks() {
   for k in pre-commit post-merge post-rewrite; do [ -x "$CORE/hooks/$k" ] && ok "có hook $k" || bad "không có $CORE/hooks/$k chạy được"; done
   [ "$(git -C "$KOWORK_HOME" config core.hooksPath 2>/dev/null)" = _cowork-core/hooks ] && ok "kowork: hook" \
     || { [ "$lam" = 1 ] && git -C "$KOWORK_HOME" config core.hooksPath _cowork-core/hooks && sua "kowork: core.hooksPath=_cowork-core/hooks" || bad "kowork: core.hooksPath chưa đặt"; }
+  local dirty; dirty="$(git -C "$KOWORK_HOME" status --porcelain 2>/dev/null)"
+  if [ -z "$dirty" ]; then ok "$(tilde "$KOWORK_HOME") sạch (bản phát hành, không sửa thẳng)"
+  else bad "$(tilde "$KOWORK_HOME") bị SỬA THẲNG ⇒ update sẽ dừng; chép phần đáng giữ về nguồn kowork / skill riêng, rồi: git -C $(tilde "$KOWORK_HOME") restore . (báo user)"
+    sed 's/^/          /' <<< "$dirty"; fi
   set_name "$KOWORK_HOME" kowork "$lam"
   set_sshcmd "$KOWORK_HOME" kowork "$lam"
   link_check "$HOME/.local/bin/kowork" "$KOWORK_HOME/kowork" "lệnh kowork" "$lam" warn

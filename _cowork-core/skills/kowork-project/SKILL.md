@@ -72,3 +72,6 @@ User chốt ⇒ ghi ngay vào chính file đề xuất + tick TODO (tác nhân k
 - **Thay mốc thời gian bằng `s.replace('TS', ts)`** sẽ thay cả trong chữ khác (`AGENTS` → `AGEN<giờ>`) ⇒ dùng mốc `{{TS}}`, sau đó grep `{{`.
 - **Dự án còn `.cowork/`** (khuôn cũ) ⇒ `kowork check` báo LỖI; chuyển = chỉ đổi khung, không đổi nội dung riêng.
 - **Tài liệu/skill nhắc `~/projects/_cowork-core`, `QUY-TRINH.md`, `tao-du-an.sh`, claim/release, `NHAT-KY`** ⇒ viết cho luật cũ (trước 13/12/2026), đừng chạy theo.
+- **Sinh markdown bằng heredoc/script: đừng thoát backtick (`\``) trong chuỗi** — nó vào file nguyên dấu chéo ngược. Dùng backtick trần, xong kiểm `grep -c '\\`' <file>` = 0.
+- **Một mục ❌ trong script kiểm chưa chắc là máy hỏng**: kỳ vọng trong script có thể đã cũ (thứ bị bỏ có chủ đích). Trước khi sửa máy, tìm dấu vết quyết định (log, `git log` của script, FACTS); đổi kỳ vọng là việc user duyệt — không tự hạ ngưỡng cho test xanh.
+- **Skill/luật trong `~/.kowork` là của kowork — CHỈ ĐỌC.** Bài học mới ⇒ skill riêng của tác nhân (chuyện của công cụ đó) hoặc TODO của dự án nguồn kowork (chuyện chung). Sửa thẳng ⇒ `kowork update` dừng, máy kẹt bản cũ.

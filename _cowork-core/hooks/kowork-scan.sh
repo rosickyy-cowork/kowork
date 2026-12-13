@@ -4,6 +4,8 @@
 
 # Đường dẫn không bao giờ được vào git ⇒ in lý do (trống nếu ổn)
 kw_path_reason() {
+  # file giữ chỗ / file mẫu: không chặn theo TÊN (nội dung vẫn bị quét như mọi file)
+  case "${1##*/}" in .gitkeep|.keep|.env.example|.env.sample|.env.template|.env.dist) return 0 ;; esac
   case "$1" in
     .kowork/private/*)                  echo "file nhạy cảm (.kowork/private/)" ;;
     .env|.env.*|*/.env|*/.env.*)        echo "file .env" ;;

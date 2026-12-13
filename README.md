@@ -31,7 +31,7 @@ git clone https://github.com/rosickyy-cowork/kowork.git ~/.kowork      # repo c�
 - Tuỳ chọn khác: `--git-host <Host>` (tên Host trong `~/.ssh/config` dùng thay máy chủ của `--git-url` — **chỉ khi máy có Host đó**, không có ⇒ dùng máy chủ trong URL) · `--git-user <tài-khoản>` (kiểm lời chào ssh) · `--git-key <khoá-ssh>` (dùng khi đi thẳng tới máy chủ trong URL: đặt `core.sshCommand`, **không cần `~/.ssh/config`**) · `--git-token-file <file>` (tự tạo repo — hiện máy chủ GitHub) · `--projects <thư-mục>` (mặc định `~/projects`) · `--email`. Chạy lại bao nhiêu lần cũng được; không sudo, không đụng git global, không ghi đè tên tác nhân khác.
 
 ## Cập nhật luật
-`kowork update` — pull `~/.kowork`, in commit mới + dòng "Thay đổi gần đây" của RULES, kiểm lại máy. Có sửa chưa commit / không pull được ⇒ dừng. **Không đụng thiết lập của máy**: mọi thứ của máy nằm ở `~/.config/kowork/` (`config`, `CONTEXT.md`), `~/.kowork` chỉ có code. Mở phiên dự án nào cũng chạy lệnh này trước.
+`~/.kowork` là **bản phát hành**: hook chặn mọi commit ở đó (sửa ở repo nguồn rồi phát hành). `kowork update` — pull `~/.kowork`, in commit mới + dòng "Thay đổi gần đây" của RULES, kiểm lại máy. Có sửa chưa commit / không pull được ⇒ dừng. **Không đụng thiết lập của máy**: mọi thứ của máy nằm ở `~/.config/kowork/` (`config`, `CONTEXT.md`), `~/.kowork` chỉ có code. Mở phiên dự án nào cũng chạy lệnh này trước.
 
 ## Tạo dự án
 `kowork new <tên> "<mô tả>" [local|<url-git-đầy-đủ>]` — bỏ trống ⇒ `<KOWORK_GIT_URL>/<tên>.git`.

@@ -6,6 +6,16 @@ set -u
 fail=0
 say() { echo "pre-commit: $*" >&2; fail=1; }
 
+# 0. Bản kowork đã cài (repo chứa chính hook này, vd ~/.kowork) là BẢN PHÁT HÀNH ⇒ không commit ở đây.
+hook_repo="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd -P)"
+top="$(git rev-parse --show-toplevel 2>/dev/null)"; top="$(cd "${top:-.}" && pwd -P)"
+if [ "$top" = "$hook_repo" ] && [ -z "${KOWORK_SCAN_ALL:-}" ]; then
+  echo "pre-commit: TỪ CHỐI — $top là bản PHÁT HÀNH của kowork, không commit ở đây." >&2
+  echo "  Sửa ở repo nguồn của kowork rồi phát hành; máy này nhận bằng: kowork update" >&2
+  echo "  Bỏ thay đổi đang có: git -C $top restore --staged --worktree ." >&2
+  exit 1
+fi
+
 # KOWORK_SCAN_ALL=1 ⇒ quét MỌI file git đang theo dõi (kowork adopt dùng trước khi áp cho repo có sẵn).
 if [ -n "${KOWORK_SCAN_ALL:-}" ]; then files="$(git ls-files)"; else files="$(git diff --cached --name-only --diff-filter=ACMR)"; fi
 

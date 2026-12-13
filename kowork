@@ -184,6 +184,9 @@ run_checks() {
   printf 'x = %s\n' "gh""p_$(printf 'A%.0s' {1..36})" > "$tmp/thu.txt"; git -C "$tmp" add thu.txt   # token giả, ghép lúc chạy
   git -C "$tmp" commit -qm thu >/dev/null 2>&1 && bad "commit token giả LỌT qua hook" || ok "hook chặn token giả"
   rm -rf "$tmp"
+  if [ "$(git -C "$KOWORK_HOME" config core.hooksPath 2>/dev/null)" = _cowork-core/hooks ] \
+     && ! ( cd "$KOWORK_HOME" && "$CORE/hooks/pre-commit" ) >/dev/null 2>&1; then ok "hook chặn commit trong $(tilde "$KOWORK_HOME") (bản phát hành)"
+  else bad "commit trong $(tilde "$KOWORK_HOME") KHÔNG bị chặn — kowork install"; fi
   echo "== Kết quả: $loi lỗi, $canh chú ý$([ "$lam" = 0 ] && [ $loi -gt 0 ] && echo ' — chạy kowork install để đặt')"
 }
 # --context <file|chữ> ⇒ chép NỘI DUNG vào $KOWORK_CTX. Đã có nội dung khác ⇒ cảnh báo, hỏi (không terminal ⇒ cần --yes).

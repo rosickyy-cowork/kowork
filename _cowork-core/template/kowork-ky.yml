@@ -1,0 +1,32 @@
+# kowork — kiểm chữ ký commit sau mỗi lần push lên main (khung kowork; kowork signers init / new / adopt thêm vào).
+# Commit không có chữ ký hợp lệ theo .kowork/allowed_signers ⇒ mở Issue (GitHub gửi thư cho người theo dõi repo).
+# Không chặn được push (gói miễn phí) — chỉ báo sớm. Máy đã cài kowork vẫn kiểm khi pull + kowork audit.
+name: kowork-ky
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  issues: write
+jobs:
+  ky:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Kiểm chữ ký các commit vừa push
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          KOWORK_URL: {{CORE_URL}}
+        run: |
+          git clone -q --depth 1 "$KOWORK_URL" "$RUNNER_TEMP/kowork"
+          . "$RUNNER_TEMP/kowork/_cowork-core/hooks/kowork-scan.sh"
+          if git cat-file -e "$BEFORE" 2>/dev/null; then range="$BEFORE..$AFTER"; else range="$AFTER"; fi
+          out="$(kw_verify_range "$AFTER" "$range")" && { echo "Mọi commit mới đều có chữ ký hợp lệ."; exit 0; }
+          [ -n "$out" ] || { echo "Không kiểm được (thiếu ssh-keygen?)"; exit 1; }
+          body="$(printf 'Push lên `main` (%s) có commit KHÔNG có chữ ký hợp lệ theo `.kowork/allowed_signers`:\n\n```\n%s\n```\n\nBáo user. Trên máy đã cài kowork: `kowork audit` rồi user quyết `kowork audit --huy <mã>` hoặc `--da-xem <mã> "<lý do>"`. Không --force.\n' "$range" "$(kw_print_bad <<< "$out")")"
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "kowork: commit không ký hợp lệ trên main (${AFTER:0:7})" --body "$body"
+          printf '%s\n' "$body"; exit 1

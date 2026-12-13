@@ -5,12 +5,12 @@ Repo này gồm **lệnh `kowork`** và thư mục luật **`_cowork-core/`**. M
 
 ```
 kowork/
-├── kowork              lệnh: install · update · new · check · help
+├── kowork              lệnh: install · config · update · new · adopt · join · check · audit · signers · uninstall · help
 ├── lib/                code của lệnh
 └── _cowork-core/       luật + quy trình (dự án trỏ vào đây)
     ├── RULES.md            luật 6 điều: mở phiên, commit thẳng main, khoá, cấm, nhánh, hook
     ├── template/           khung dự án mới
-    ├── hooks/              pre-commit chặn commit nhầm bí mật
+    ├── hooks/              chặn bí mật (pre-commit) · kiểm chữ ký (pre-push) · cảnh báo + cách ly khi pull
     ├── skills/             kowork-project, kowork-new
     └── CONTEXT.example.md  ví dụ ngữ cảnh của máy — sửa thành của bạn rồi install --context
 ```
@@ -54,13 +54,25 @@ git clone https://github.com/rosickyy-cowork/kowork.git ~/.kowork      # repo c�
 `kowork join <url-git>` — clone vào thư mục dự án, đặt hook + tên commit (+ khoá ssh), kiểm có `.kowork/`.
 - Chỉ cần quyền pull/push **repo đó** (khoá ssh của tài khoản được mời, deploy key…) — không token, không quyền tạo repo. Khoá riêng: `--git-key <khoá>` kèm `--git-url <tiền-tố của máy chủ/nhóm chứa repo>` (để kowork biết dùng khoá cho máy chủ nào), hoặc `Host` trong `~/.ssh/config`.
 - Mỗi máy giữ **ngữ cảnh riêng** của mình; chuyện chung của dự án theo `.kowork/AGENTS.md` (chủ dự án, thành viên, quy ước) — RULES "Nhiều người, nhiều ngữ cảnh".
+- Dự án đã bật ký ⇒ lệnh in **dòng khoá** của máy: gửi chủ dự án, chờ `kowork signers add` rồi mới commit.
 - Vào xong: đọc `.kowork/AGENTS.md`, thêm mình vào "Người trong dự án", commit + push.
 
+
+## Kiểm dự án — gõ `kowork`
+Đứng trong một dự án, gõ **`kowork`** (= `kowork audit`) ⇒ in: hook, tên commit, ký commit, khoá máy có trong danh sách chưa, cách ly; `fetch` rồi so với máy chủ; **chữ ký mọi commit** từ mốc bật ký (cả commit trên máy chủ chưa kéo về). Có commit lạ ⇒ LỖI kèm mã · tác giả · lý do và lệnh xử lý.
+
+## Ký commit — phát hiện người chưa cài kowork / làm giả
+- **Khoá:** `install` tạo khoá ký riêng của máy `~/.config/kowork/signing_key` (600) và đặt ký tự động cho mọi dự án (`commit.gpgsign`). Không cần làm gì thêm khi commit.
+- **Danh sách:** `.kowork/allowed_signers` trong dự án. `kowork new`/`adopt` tạo sẵn; dự án cũ: chủ dự án `kowork signers init`. Thành viên mới: `kowork join` in **dòng khoá** ⇒ gửi chủ dự án ⇒ chủ dự án `kowork signers add "<dòng>"` (bỏ: `remove <tác-nhân@máy>`). Xem: `kowork signers`.
+- **Không làm giả được:** mỗi commit kiểm theo bản danh sách do commit **hợp lệ** ghi ⇒ người lạ tự thêm khoá: cả commit thêm lẫn mọi commit ký bằng khoá đó đều bị bắt. Ký bằng khoá của A mà đứng tên B ⇒ bắt (mạo tên).
+- **Kiểm lúc nào:** commit (không có khoá ⇒ chặn) · `pre-push` (commit không ký hợp lệ ⇒ **chặn** push) · `post-merge`/`post-rewrite` sau pull (commit người khác ⇒ **cảnh báo + cách ly**: commit mới bị chặn tới khi user xử lý) · `kowork`/`kowork audit` (cả lịch sử) · **GitHub Actions** (repo có remote GitHub: `.github/workflows/kowork-ky.yml` kiểm sau mỗi push, có commit lạ ⇒ mở Issue — nhớ **Watch** repo để nhận thư).
+- **Xử lý (user quyết):** `kowork audit --huy <mã>` = `git revert` + ghi `.kowork/da-xem` + LOG, commit, push · `kowork audit --da-xem <mã> "<lý do>"` = chấp nhận. Lịch sử giữ nguyên (không `--force`); commit có bí mật ⇒ **đổi bí mật** trước.
+- **Giới hạn:** máy chủ không chặn được push (trừ khi máy chủ có hook riêng); khoá ký không mật khẩu (tác nhân tự commit) ⇒ ai chiếm được máy thì ký được; commit trước mốc bật ký không kiểm.
 
 ## Gỡ khỏi máy
 `kowork uninstall` — **chỉ liệt kê** những gì sẽ gỡ, rồi nhắc gõ `kowork uninstall --yes` để gỡ thật.
 - Gỡ: thiết lập kowork trong các repo ở thư mục dự án (`core.hooksPath`, `user.name`/`user.email` của tác nhân, `core.sshCommand` của khoá khai báo); liên kết skill trỏ vào `~/.kowork`; lệnh `~/.local/bin/kowork`; `~/.config/kowork/config`; `~/.kowork`.
-- **Giữ**: nội dung dự án (`.kowork/`, lịch sử git) và ngữ cảnh `~/.config/kowork/CONTEXT.md` — thêm `--all` để xoá cả ngữ cảnh.
+- **Giữ**: nội dung dự án (`.kowork/`, lịch sử git), ngữ cảnh `~/.config/kowork/CONTEXT.md` và khoá ký `~/.config/kowork/signing_key` — thêm `--all` để xoá cả hai (cài lại ⇒ khoá mới, chủ dự án phải thêm lại).
 - `~/.kowork` có sửa chưa commit / commit chưa push ⇒ dừng, không gỡ gì.
 ## Sửa luật
 **Repo này chỉ để tải về dùng — không sửa trực tiếp.** Nguồn nằm trong dự án bàn luật `brain-cowork` (thư mục `san-pham/kowork/`), phát hành sang đây bằng `git subtree push`; sửa thẳng ở đây thì lần phát hành sau bị từ chối.

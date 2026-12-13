@@ -1,0 +1,19 @@
+#!/bin/bash
+# kowork — trước git push: mọi commit sắp đẩy lên phải có chữ ký hợp lệ (dự án đã bật ký). Sai ⇒ CHẶN push.
+. "$(dirname "$(readlink -f "$0")")/kowork-scan.sh"
+z=0000000000000000000000000000000000000000
+remote="$1"; out=""
+while read -r lref lsha rref rsha; do
+  [ "$lsha" = "$z" ] && continue                                     # xoá nhánh: không có gì để kiểm
+  if [ "$rsha" = "$z" ] || ! git cat-file -e "$rsha" 2>/dev/null; then set -- "$lsha" --not --remotes="$remote"
+  else set -- "$rsha..$lsha"; fi
+  out+="$(kw_verify_range "$lsha" "$@")"$'\n'; [ $? -eq 2 ] && { echo "pre-push: thiếu ssh-keygen — không kiểm được chữ ký ⇒ báo user" >&2; exit 1; }
+done
+[ -z "${out//$'\n'/}" ] && exit 0
+{
+  echo "pre-push: TỪ CHỐI — có commit KHÔNG có chữ ký hợp lệ:"
+  kw_print_bad <<< "$out"
+  echo "  Commit của mình chưa ký (vd tạo khi chưa cài khoá): kowork install, rồi ký lại commit CHƯA push: git rebase --exec 'git commit --amend --no-edit -S' @{u}"
+  echo "  Không rõ nguồn ⇒ dừng, báo user."
+} >&2
+exit 1

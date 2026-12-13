@@ -11,6 +11,6 @@ DE_BAI="<lời user nguyên văn>" ~/.kowork/kowork new <tên> "<mô tả một 
 ```
 - Tên commit, thư mục dự án, nơi đặt mặc định lấy từ `~/.config/kowork/config`. Báo "Chưa khai báo tên tác nhân" / "chưa trỏ tới core" ⇒ `kowork install --agent <tác-nhân>@<máy>` (hỏi user nếu không chắc tên).
 - Nơi lưu: bỏ trống ⇒ nơi lưu mặc định của máy (`KOWORK_GIT_URL`); user nói nơi khác ⇒ URL git đầy đủ (repo rỗng, private); "cục bộ/không remote" ⇒ **local**. Không rõ ⇒ hỏi user.
-- Lệnh tạo `<thư mục dự án>/<tên>`, commit khởi tạo, push. Lỗi token / push ⇒ đưa nguyên văn cho user.
+- Lệnh tạo `<thư mục dự án>/<tên>`, bật ký commit (`.kowork/allowed_signers` = khoá máy này; remote GitHub ⇒ thêm workflow kiểm chữ ký), commit khởi tạo, push. Thêm thành viên: họ chạy `kowork signers`, gửi dòng khoá ⇒ `kowork signers add "<dòng>"`. Lỗi token / push ⇒ đưa nguyên văn cho user.
 - **Repo có sẵn** (đang có code, user muốn làm theo kowork) ⇒ không dùng `new`: `~/.kowork/kowork adopt <thư-mục> "<mô tả>"` — thêm khung, không đổi nội dung; dừng/lỗi ⇒ đưa nguyên văn cho user. Xong ⇒ điền AGENTS (Dự án, Đề bài, Người trong dự án).
 - Xong: kiểm `git -C <thư mục dự án>/<tên> ls-remote origin` (nếu có remote) → điền Đề bài (AGENTS), Bước tiếp theo (STATE) → commit + push (RULES §2).

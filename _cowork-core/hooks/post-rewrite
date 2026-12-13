@@ -1,9 +1,11 @@
 #!/bin/bash
-# kowork — sau git pull --rebase: quét các commit của người khác vừa kéo về (upstream). Chỉ cảnh báo.
+# kowork — sau git pull --rebase: quét các commit của người khác vừa kéo về (upstream). CẢNH BÁO + CÁCH LY.
 [ "${1:-}" = rebase ] || exit 0
 . "$(dirname "$(readlink -f "$0")")/kowork-scan.sh"
 up="$(git rev-parse -q --verify '@{u}' 2>/dev/null)" || exit 0
 git rev-parse -q --verify ORIG_HEAD >/dev/null || exit 0
 base="$(git merge-base ORIG_HEAD "$up" 2>/dev/null)" || exit 0
-[ "$base" = "$up" ] || kw_scan_incoming "$base..$up"
+[ "$base" = "$up" ] && exit 0
+kw_scan_incoming "$base..$up"
+kw_check_incoming "$up" "$base..$up"
 exit 0

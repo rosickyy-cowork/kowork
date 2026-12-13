@@ -4,6 +4,7 @@ Dự án cowork = repo git có `.kowork/` (AGENTS · STATE · FACTS · TODO · L
 `ME` = `git config user.name` = `<tác-nhân>@<máy>`, đặt trong từng repo (`kowork install` đặt). Làm việc với user (bí mật, xoá, việc phải hỏi): theo ngữ cảnh của máy `~/.config/kowork/CONTEXT.md`.
 
 ## Thay đổi gần đây
+- 2026-12-13 — **ký commit**: mỗi máy một khoá ký (`~/.config/kowork/signing_key`, `install` tạo), mọi commit trong dự án tự ký. Danh sách khoá hợp lệ `.kowork/allowed_signers` (chủ dự án: `kowork signers init|add|remove`). Kiểm: `pre-push` **chặn** commit không ký hợp lệ; `post-merge`/`post-rewrite` **cảnh báo + cách ly** (commit mới bị chặn tới khi user xử lý); `kowork` (không tham số, trong dự án) = `kowork audit` kiểm cả lịch sử; repo trên GitHub ⇒ workflow mở Issue. User xử lý: `kowork audit --huy <mã>` (revert) / `--da-xem <mã> "<lý do>"`.
 - 2026-12-13 — **hook cảnh báo khi pull**: `post-merge` + `post-rewrite` quét commit vừa kéo về (bí mật, commit không dạng `[tác-nhân@máy]` = người push có thể chưa cài kowork) ⇒ CẢNH BÁO, báo user ngay. Bộ quét dùng chung `hooks/kowork-scan.sh`.
 - 2026-12-13 — **`kowork config`**: xem thiết lập + ngữ cảnh (không tham số), hoặc đổi (`--context`, `--git-url`…) sau khi cài; `install` chỉ còn cho lần cài đầu / sửa máy.
 - 2026-12-13 — **`~/.kowork` không nhận commit**: hook chặn commit trong bản kowork đã cài (bản phát hành); đổi kowork ⇒ sửa ở repo nguồn rồi phát hành. `kowork check` kiểm việc chặn này.
@@ -14,7 +15,7 @@ Dự án cowork = repo git có `.kowork/` (AGENTS · STATE · FACTS · TODO · L
 - 2026-12-13 — **bỏ hết lối cũ**: kowork chỉ còn khung `.kowork/` (AGENTS · STATE · FACTS · TODO · LOG), luật `RULES.md`, ngữ cảnh `CONTEXT.md`, khuôn `template/`, skill `kowork-project`/`kowork-new`, tạo dự án bằng `kowork new`. Không còn tên cũ, liên kết tương thích, đọc cấu hình cũ hay mục "Chuyển tiếp". Mục mới "Khung và nội dung": đổi khung không đổi tên/nội dung riêng của dự án. Luật cũ (nhận/nhả qua nhánh) chỉ còn là lịch sử, không nằm trong repo này.
 
 ## 1. Mở phiên
-`kowork update` → `git config user.name` = `ME` (sai/trống ⇒ dừng, báo user) → `git status` sạch (lạ ⇒ dừng, hỏi user) → `git pull --ff-only` (lỗi ⇒ dừng, báo user; in **kowork CẢNH BÁO** ⇒ báo user ngay) → đọc `.kowork/STATE.md` + 3 mục cuối `LOG.md`.
+`kowork update` → `git config user.name` = `ME` (sai/trống ⇒ dừng, báo user) → `git status` sạch (lạ ⇒ dừng, hỏi user) → `git pull --ff-only` (lỗi ⇒ dừng, báo user; in **kowork CẢNH BÁO** ⇒ báo user ngay; repo **cách ly** ⇒ dừng việc, `kowork audit`, báo user — user quyết) → đọc `.kowork/STATE.md` + 3 mục cuối `LOG.md`.
 
 ## 2. Mỗi việc một commit, push ngay
 Kiểm bằng lệnh thật → STATE nếu đổi (Đang làm · Bước tiếp) → thêm 1 mục cuối LOG → `git add -A` → `git status --short` (chỉ file của việc này) → `git commit -m "[ME] <việc>"` → `git push` ngay, không gom.
@@ -28,7 +29,7 @@ Việc kéo dài nhiều phiên ⇒ commit đầu thêm dòng ngay dưới tiêu
 
 ## 4. Không bao giờ — quy tắc riêng của dự án cũng không đè được
 - Bí mật vào git (chỉ ghi *tên · nơi lưu · dùng làm gì*). Dữ liệu nhạy cảm ⇒ `.kowork/private/` (git bỏ qua).
-- Viết lại lịch sử đã push (`--force`, `push -f`, rebase commit đã push) · `--no-verify` · sửa/tắt hook.
+- Viết lại lịch sử đã push (`--force`, `push -f`, rebase commit đã push) · `--no-verify` · sửa/tắt hook · commit không ký (`--no-gpg-sign`) · tự thêm khoá mình vào `.kowork/allowed_signers` · tự `kowork audit --huy/--da-xem` khi user chưa quyết.
 - Repo công khai: tạo repo luôn chọn **private**; nghi public ⇒ báo user, không tự đổi.
 - Sửa dự án đang có khoá của người khác.
 
@@ -37,6 +38,8 @@ Không nhánh `work/…`, không `merge --no-ff`, không commit claim/release �
 
 ## 6. Hook
 `core.hooksPath` của từng repo cowork = `~/.kowork/_cowork-core/hooks` (`kowork install`/`new` đặt). Trỏ sai ⇒ git **không báo**, hook tắt im lặng ⇒ máy mới / nghi hook tắt ⇒ `kowork check`; đổi chỗ kowork ⇒ `kowork install` lại.
+Hook: `pre-commit` (bí mật · repo cách ly · chưa đặt ký) · `pre-push` (chữ ký) · `post-merge`/`post-rewrite` (commit vừa kéo về: bí mật + chữ ký ⇒ cảnh báo + cách ly).
+**Ký commit:** commit hợp lệ = ký bằng khoá có trong `.kowork/allowed_signers` *đáng tin* (bản do commit hợp lệ ghi) **và** tên ký = tên commit. Commit trước mốc bật ký không kiểm. Commit lạ đã vào lịch sử ⇒ không xoá được: user chọn huỷ (`git revert`) hoặc chấp nhận, ghi ở `.kowork/da-xem`; có bí mật ⇒ đổi bí mật trước.
 
 ---
 
@@ -51,14 +54,14 @@ Không nhánh `work/…`, không `merge --no-ff`, không commit claim/release �
 - Giờ lấy từ `date`, sự thật kèm lệnh kiểm, kết quả là output thật — không đoán.
 - Dữ liệu 3 mức: **bí mật** ngoài dự án · **nhạy cảm** `.kowork/private/` · còn lại vào git. File lớn ⇒ `.kowork/out/large/` (git bỏ qua).
 - Tài liệu dài (đề bài, đặc tả, kế hoạch) ⇒ `.kowork/docs/<TÊN>.md`, trỏ tới từ AGENTS. Nội dung của dự án nằm ngoài `.kowork/`.
-- **Khung và nội dung.** *Khung* = những tên kowork quy định: thư mục `.kowork/` và 5 file (AGENTS · STATE · FACTS · TODO · LOG), các thư mục con `docs/` · `private/` · `out/`, cùng `.gitattributes`, `.gitignore` (phần của `template/`), `.claude/CLAUDE.md`, `.hermes.md`. Mọi tên khác là **nội dung riêng của dự án**, kể cả file trong `.kowork/docs/` và mọi thứ ngoài `.kowork/`. Đổi khung (luật, `template/`) chỉ đổi phần khung, **không đổi tên hay nội dung** của phần riêng; muốn đổi phần riêng ⇒ user nói rõ cho dự án đó. Chỉ sửa đường dẫn trỏ tới khung.
+- **Khung và nội dung.** *Khung* = những tên kowork quy định: thư mục `.kowork/` và 5 file (AGENTS · STATE · FACTS · TODO · LOG), các thư mục con `docs/` · `private/` · `out/`, cùng `.kowork/allowed_signers`, `.kowork/da-xem`, `.gitattributes`, `.gitignore` (phần của `template/`), `.claude/CLAUDE.md`, `.hermes.md`, `.github/workflows/kowork-ky.yml`. Mọi tên khác là **nội dung riêng của dự án**, kể cả file trong `.kowork/docs/` và mọi thứ ngoài `.kowork/`. Đổi khung (luật, `template/`) chỉ đổi phần khung, **không đổi tên hay nội dung** của phần riêng; muốn đổi phần riêng ⇒ user nói rõ cho dự án đó. Chỉ sửa đường dẫn trỏ tới khung.
 - **Quy tắc riêng** của dự án: mục trong `.kowork/AGENTS.md`, đè luật này trừ §4; mỗi quy tắc ghi đè gì + vì sao + 1 dòng Quyết định ở FACTS.
 
 ## Nhiều người, nhiều ngữ cảnh
 - **Thứ tự:** RULES (§4 không ai đè) > `.kowork/AGENTS.md` của dự án (chuyện **chung**: chủ dự án, thành viên, ngôn ngữ, quy ước) > `CONTEXT.md` của máy (chuyện **riêng**: làm việc với người của mình, máy mình, bí mật của mình). Mỗi máy một `CONTEXT.md`; dự án không giả định ngữ cảnh của máy nào.
 - **"user" = người của tác nhân đó.** Việc ảnh hưởng chung tới dự án ⇒ chủ dự án quyết (AGENTS "Người trong dự án"): ghi câu hỏi vào TODO, báo người của mình; không tự quyết theo ngữ cảnh máy mình.
 - **Không chép** nội dung `CONTEXT.md`, thông tin máy hay người của mình vào dự án, ngoài cái dự án thật sự cần.
-- **Tham gia dự án có sẵn:** `kowork join <url-git>` — chỉ cần quyền pull/push repo đó (khoá ssh, deploy key…), không cần token, không cần khai nơi lưu. Vào xong tự thêm mình vào "Người trong dự án".
+- **Tham gia dự án có sẵn:** `kowork join <url-git>` — chỉ cần quyền pull/push repo đó (khoá ssh, deploy key…), không cần token, không cần khai nơi lưu. Dự án đã bật ký ⇒ gửi chủ dự án dòng khoá (`kowork signers`), **chờ được thêm rồi mới commit**; xong tự thêm mình vào "Người trong dự án".
 
 ## Git gặp sự cố
 | Tình huống | Làm |
@@ -66,4 +69,6 @@ Không nhánh `work/…`, không `merge --no-ff`, không commit claim/release �
 | `pull --ff-only` từ chối | Bản cục bộ có commit chưa push ⇒ `git log origin/main..main`; của mình ⇒ `pull --rebase` rồi push; lạ ⇒ báo user |
 | Xung đột khi `pull --rebase` | `git rebase --abort`, báo user kèm `git status` |
 | `Permission denied (publickey)` | Khoá máy này chưa có quyền ⇒ báo user (public key + fingerprint) |
+| `pre-push: TỪ CHỐI` (chữ ký) | Commit của mình chưa ký ⇒ `kowork install`, ký lại commit **chưa push** (lệnh in trong lỗi); không rõ ⇒ báo user |
+| `kowork CẢNH BÁO — commit lạ` / cách ly | Dừng, `kowork audit`, báo user (mã · tác giả · lý do). User quyết: `kowork audit --huy <mã>` hoặc `--da-xem <mã> "<lý do>"` |
 | `Host key verification failed` | Máy chưa biết host key ⇒ so fingerprint với trang chính thức của máy chủ rồi thêm |

@@ -35,6 +35,22 @@ while IFS= read -r f; do
   [ -n "$lines" ] && say "trông giống bí mật: $f — dòng $lines"
 done <<< "$files"
 
+# 3. Ký commit + cách ly (bỏ qua khi quét toàn bộ cho adopt)
+if [ -z "${KOWORK_SCAN_ALL:-}" ]; then
+  if git cat-file -e "HEAD:$KW_SIGNERS" 2>/dev/null || git cat-file -e ":$KW_SIGNERS" 2>/dev/null; then
+    [ "$(git config --bool commit.gpgsign)" = true ] && [ -r "$(git config user.signingkey)" ] \
+      || { echo "pre-commit: dự án đã bật KÝ COMMIT nhưng repo này chưa đặt khoá ký ⇒ chạy: kowork install (rồi commit lại)" >&2; exit 1; }
+  fi
+  # commit xử lý (kowork audit --huy/--da-xem sửa .kowork/da-xem) thì cho qua
+  if ! git diff --cached --quiet -- "$KW_DAXEM" 2>/dev/null; then :
+  elif con="$(kw_quarantine index)"; then
+    echo "pre-commit: TỪ CHỐI — repo đang CÁCH LY: có commit lạ (chữ ký không hợp lệ) chưa được user xử lý:" >&2
+    sed 's/^/  - /' <<< "$con" >&2
+    echo "  Báo user NGAY. Xem: kowork audit · user quyết: kowork audit --huy <mã> | kowork audit --da-xem <mã> \"<lý do>\"" >&2
+    exit 1
+  fi
+fi
+
 if [ "$fail" -ne 0 ]; then
   [ -n "${KOWORK_SCAN_ALL:-}" ] && { echo "pre-commit: repo ĐANG chứa (đã commit từ trước) — gỡ khỏi file + đổi bí mật đó (đã lộ trong lịch sử git)." >&2; exit 1; }
   cat >&2 <<'EOF'

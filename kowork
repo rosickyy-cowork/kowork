@@ -264,11 +264,16 @@ check_git_access() {   # $1 URL — ssh -T, đọc tài khoản trong lời chà
   if [ -z "$KOWORK_GIT_USER" ] || [ "$KOWORK_GIT_USER" = '*' ] || [ "$u" = "$KOWORK_GIT_USER" ]; then ok "ssh $h → tài khoản $u"
   else warn "ssh $h vào bằng '$u', không phải '$KOWORK_GIT_USER' (đúng ⇒ kowork config --git-user $u)"; fi
 }
-set_sshcmd() {   # $1 repo · $2 nhãn · $3 lam — có KOWORK_GIT_KEY ⇒ repo có remote ssh cùng máy chủ với KOWORK_GIT_URL dùng khoá đó
+set_sshcmd() {   # $1 repo · $2 nhãn · $3 lam — có KOWORK_GIT_KEY ⇒ repo có remote cùng máy chủ + cùng nhóm/org với KOWORK_GIT_URL dùng khoá đó
   [ -n "$KOWORK_GIT_KEY" ] || return 0
   local o want cur; o="$(git -C "$1" remote get-url origin 2>/dev/null)"; [ -n "$o" ] || return 0
-  [ -n "$(git_url_host "$o")" ] && [ "$(git_url_host "$o")" = "$(git_url_host "$KOWORK_GIT_URL")" ] || return 0   # remote qua Host ⇒ ~/.ssh/config lo
   want="ssh -i $KOWORK_GIT_KEY -o IdentitiesOnly=yes"; cur="$(git -C "$1" config --local core.sshCommand 2>/dev/null)"
+  if ! git_key_applies "$o"; then   # remote ngoài nhóm/org của khoá (hoặc qua Host) ⇒ không dùng khoá; lỡ đặt (bản cũ) ⇒ gỡ
+    if [ "$cur" = "$want" ]; then
+      [ "$3" = 1 ] && git -C "$1" config --local --unset core.sshCommand && sua "$2: bỏ khoá $(tilde "$KOWORK_GIT_KEY") (remote ngoài $KOWORK_GIT_URL)" \
+        || bad "$2: đang dùng khoá $(tilde "$KOWORK_GIT_KEY") cho remote ngoài $KOWORK_GIT_URL — kowork install để gỡ"
+    fi; return 0
+  fi
   if [ "$cur" = "$want" ]; then ok "$2: dùng khoá ssh khai báo"
   elif [ -n "$cur" ]; then warn "$2: core.sshCommand đã đặt khác ($cur) — không ghi đè"
   elif [ "$3" = 1 ]; then git -C "$1" config core.sshCommand "$want" && sua "$2: core.sshCommand ⇒ khoá $(tilde "$KOWORK_GIT_KEY")"

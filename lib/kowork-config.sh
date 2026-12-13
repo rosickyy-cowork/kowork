@@ -94,11 +94,17 @@ git_effective_url() {
   elif [[ "$u" =~ ^([^@/:]+@)?[^:/]+:(.*)$ ]]; then echo "${BASH_REMATCH[1]}$KOWORK_GIT_HOST:${BASH_REMATCH[2]}"
   else echo "$u"; fi
 }
-# Lệnh ssh cho một URL: không hỏi, có hạn chờ; URL tới máy chủ của KOWORK_GIT_URL (không qua Host) + có khoá ⇒ dùng khoá.
+# Khoá khai báo (KOWORK_GIT_KEY) dùng cho URL này? — cùng máy chủ VÀ cùng nhóm/org (tiền tố đường dẫn) với KOWORK_GIT_URL.
+#   Vd KOWORK_GIT_URL=git@github.com:org-a ⇒ git@github.com:org-a/x.git dùng khoá; git@github.com:org-b/y.git thì KHÔNG (khoá mặc định).
+git_key_applies() {
+  [ -n "${KOWORK_GIT_KEY:-}" ] && [ -n "$(git_url_host "$1")" ] && [ "$(git_url_host "$1")" = "$(git_url_host "$KOWORK_GIT_URL")" ] || return 1
+  local base; base="$(git_url_path "$KOWORK_GIT_URL")"; base="${base%/}"
+  [ -z "$base" ] || [[ "$(git_url_path "$1")" == "$base"/* ]]
+}
+# Lệnh ssh cho một URL: không hỏi, có hạn chờ; khoá khai báo chỉ khi git_key_applies.
 git_ssh_cmd_for() {
   local k=""
-  [ -n "${KOWORK_GIT_KEY:-}" ] && [ -n "$(git_url_host "$1")" ] && [ "$(git_url_host "$1")" = "$(git_url_host "$KOWORK_GIT_URL")" ] \
-    && k=" -i $KOWORK_GIT_KEY -o IdentitiesOnly=yes"
+  git_key_applies "$1" && k=" -i $KOWORK_GIT_KEY -o IdentitiesOnly=yes"
   printf 'ssh -o BatchMode=yes -o ConnectTimeout=8%s' "$k"
 }
 # git trong một repo, dùng core.sshCommand của repo (nếu có) + không hỏi.

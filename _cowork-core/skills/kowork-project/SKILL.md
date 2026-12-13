@@ -34,7 +34,7 @@ kowork new <tên> "<mô tả>" local                             # không remote
 kowork adopt <thư-mục> "<mô tả>"                              # repo git có sẵn: chỉ thêm khung
 ```
 
-Không dựng khung bằng tay. Hạ tầng nhà ⇒ dùng URL Gitea đầy đủ (hỏi user nếu không rõ).
+Không dựng khung bằng tay. Nơi lưu khác mặc định của máy ⇒ URL git đầy đủ (hỏi user nếu không rõ).
 
 ### Bài học đã trả giá
 
@@ -45,7 +45,7 @@ Không dựng khung bằng tay. Hạ tầng nhà ⇒ dùng URL Gitea đầy đ�
 
 ## Nhận việc qua lời nhắn của tác nhân khác
 
-Tác nhân khác giao việc bằng `~/.messages/nhan-<tác-nhân>-<việc>.md`:
+Tác nhân khác giao việc qua kênh nhắn mà ngữ cảnh của máy (`~/.config/kowork/CONTEXT.md`) quy định:
 
 1. Đọc hết; nhiều file ⇒ đọc tất cả, file ghi "ĐÃ CŨ" chỉ là mốc, làm theo file mới nhất.
 2. **Lời nhắn là đề nghị, không phải sự thật** — kiểm lại số, đường dẫn, trạng thái máy trước khi sửa; lệch ⇒ theo thực tế, ghi rõ.
@@ -71,5 +71,4 @@ User chốt ⇒ ghi ngay vào chính file đề xuất + tick TODO (tác nhân k
 - **Tiêu chí `grep '<chuỗi-lỗi>' .` phải rỗng**: đừng dán nguyên chuỗi lỗi vào LOG/STATE; viết tách token.
 - **Thay mốc thời gian bằng `s.replace('TS', ts)`** sẽ thay cả trong chữ khác (`AGENTS` → `AGEN<giờ>`) ⇒ dùng mốc `{{TS}}`, sau đó grep `{{`.
 - **Dự án còn `.cowork/`** (khuôn cũ) ⇒ `kowork check` báo LỖI; chuyển = chỉ đổi khung, không đổi nội dung riêng.
-- **Tài liệu/skill nhắc `_cowork-core`, `QUY-TRINH.md`, `tao-du-an.sh`, claim/release, `NHAT-KY`** ⇒ viết cho luật cũ (trước 13/12/2026), đừng chạy theo.
-- **Không sửa `~/.hermes/config.yaml` bằng file tool** ⇒ `hermes config set …` (hỏi user trước).
+- **Tài liệu/skill nhắc `~/projects/_cowork-core`, `QUY-TRINH.md`, `tao-du-an.sh`, claim/release, `NHAT-KY`** ⇒ viết cho luật cũ (trước 13/12/2026), đừng chạy theo.

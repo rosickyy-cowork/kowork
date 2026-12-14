@@ -22,6 +22,8 @@
 #                               ký, ghi vào danh sách dự án của máy, in dòng khoá nếu chưa được thêm); rồi kowork check
 #   kowork check [<dự-án>]      kiểm DỰ ÁN (mặc định: dự án đang đứng): có phải kowork không; có commit nào KHÔNG đến từ máy
 #                               đã cài kowork (không ký / khoá lạ / mạo tên) — gồm cả commit trên máy chủ chưa kéo về. Không ghi gì.
+#   kowork state [<dự-án>]      đọc STATE + 3 mục cuối LOG từ máy chủ (git fetch + git show origin/main) —
+#                               không đổi cây làm việc, không cần pull; dùng khi nghi bản đang đọc đã cũ.
 #   kowork doctor               kiểm MÁY: cấu hình, công cụ, bản kowork, hook, khoá ký, ngữ cảnh, truy cập git, repo trên máy. Không ghi gì.
 #   kowork audit [<dự-án>]      như check + thiết lập của dự án trên máy này (hook, tên commit, ký, cách ly)
 #   kowork audit --huy <mã>     user quyết HUỶ commit lạ: git revert + ghi .kowork/da-xem + LOG, commit + push
@@ -953,6 +955,31 @@ cmd_config_show() {
   echo "Đổi: kowork config --<tuỳ chọn> <giá trị> (kowork help). Kiểm máy: kowork doctor · kiểm dự án: kowork check [<dự-án>]."
 }
 
+cmd_state() {   # $1 thư mục (mặc định: đang đứng) — STATE + 3 mục cuối LOG từ máy chủ, không đổi cây làm việc
+  local d="${1:-.}" r ref src h up
+  r="$(git -C "$d" rev-parse --show-toplevel 2>/dev/null)" || { echo "Không phải repo git: $d"; exit 2; }
+  [ -f "$r/.kowork/STATE.md" ] || { echo "$(tilde "$r"): chưa có .kowork/ (dùng: kowork adopt)"; exit 2; }
+  up="$(git -C "$r" rev-parse -q --verify '@{u}' 2>/dev/null || git -C "$r" rev-parse -q --verify origin/main 2>/dev/null || true)"
+  if [ -n "$up" ]; then
+    if timeout 20 bash -c '. "$1"; git_q "$2" fetch -q origin' _ "$here/lib/kowork-config.sh" "$r" 2>/dev/null; then
+      ref="$(git -C "$r" rev-parse -q --verify origin/main 2>/dev/null || echo "$up")"
+    else
+      ref="$up"; echo "  CHÚ Ý không fetch được máy chủ — đọc bản đang có ở máy" >&2
+    fi
+    [ "$ref" = "$(git -C "$r" rev-parse HEAD 2>/dev/null)" ] && src="bản đã kéo về" || src="bản trên máy chủ"
+  else
+    ref="HEAD"; src="bản ở máy (chưa có remote)"
+  fi
+  h="$(git -C "$r" log -1 --format='%h · %cs · %an' "$ref" 2>/dev/null)"
+  echo "== $(basename "$r") — $src @ $h"
+  echo
+  git -C "$r" show "$ref:.kowork/STATE.md" 2>/dev/null || echo "  (không có .kowork/STATE.md ở $ref)"
+  echo
+  echo "── 3 mục cuối LOG ──"
+  git -C "$r" show "$ref:.kowork/LOG.md" 2>/dev/null | awk 'BEGIN{RS="\n### "; ORS=""} {b[NR]=$0} END{
+    start=(NR>3)?NR-2:2; if (NR<2) {print "  (LOG trống)\n"} else for(i=start;i<=NR;i++) printf "### %s\n", b[i]}'
+}
+
 # ---------- chọn lệnh ----------
 cmd="${1:-}"; [ $# -gt 0 ] && shift
 if [ -z "$cmd" ]; then
@@ -989,6 +1016,7 @@ case "$cmd" in
              run_checks 1; [ $loi -eq 0 ]; fi ;;
   doctor)  [ $# -eq 0 ] || parse_flags "$@"; load; run_checks 0; [ $loi -eq 0 ] ;;
   check)   cmd_check "$@" ;;
+  state)   cmd_state "$@" ;;
   tai-cho) cmd_tai_cho ;;
   update)  cmd_update ;;
   new)     cmd_new "$@" ;;

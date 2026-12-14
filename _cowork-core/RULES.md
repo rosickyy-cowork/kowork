@@ -4,6 +4,7 @@ Dự án cowork = repo git có `.kowork/` (AGENTS · STATE · FACTS · TODO · L
 `ME` = `git config user.name` = `<tác-nhân>@<máy>`, đặt trong từng repo (`kowork install` đặt). Làm việc với user (bí mật, xoá, việc phải hỏi): theo ngữ cảnh của máy `~/.config/kowork/CONTEXT.md`.
 
 ## Thay đổi gần đây
+- 2026-12-14 — **`kowork state`**: đọc STATE + 3 mục cuối LOG **từ máy chủ** (`git fetch` + `git show origin/main:…`) — không đổi cây làm việc, không cần pull. Dùng khi nghi bản đang đọc đã cũ.
 - 2026-12-14 — **pull trước mỗi việc**: RULES §2 — trước khi bắt đầu mỗi việc (cây sạch) `git pull --ff-only`, không chỉ lúc mở phiên. `kowork update` in dòng `GIT` cho dự án có commit mới trên máy chủ chưa kéo về / chưa push / sửa chưa commit.
 - 2026-12-13 — **`.kowork/` hay nội dung dự án**: `.kowork/` (kể cả `docs/`) = chỗ của tác nhân, user hiếm khi đọc — đề bài/yêu cầu ban đầu + bản tổng hợp, thứ tác nhân tự suy ra để làm việc. Thứ user cần đọc, nội dung làm việc của dự án, và điều user **yêu cầu ghi lại vào dự án** ⇒ ngoài `.kowork/` (chỗ ghi ở AGENTS "Nội dung dự án"), trừ khi user nói khác. Khuôn AGENTS có thêm dòng "Nội dung dự án".
 - 2026-12-13 — **`kowork new` như `git init`**: `kowork new [<thư-mục>] [-m "<mô tả>"] [--remote [<url>]]` — thư mục đang đứng / thư mục đó, đặt ở đâu cũng được, tên = tên thư mục. Có file ⇒ chỉ commit khung; repo git ⇒ áp kowork (= `adopt`); đã kowork ⇒ đặt + kiểm. Không `--remote` ⇒ chỉ ở máy (thêm sau bằng `kowork new --remote <url>`). Remote có nội dung: cùng lịch sử ⇒ push tiếp, khác / thư mục mới ⇒ dừng, chỉ cách. Bỏ cách gọi cũ `new <tên> "<mô tả>" [local|<url>]`.
@@ -23,7 +24,7 @@ Dự án cowork = repo git có `.kowork/` (AGENTS · STATE · FACTS · TODO · L
 - 2026-12-13 — **bỏ hết lối cũ**: kowork chỉ còn khung `.kowork/` (AGENTS · STATE · FACTS · TODO · LOG), luật `RULES.md`, ngữ cảnh `CONTEXT.md`, khuôn `template/`, skill `kowork-project`/`kowork-new`, tạo dự án bằng `kowork new`. Không còn tên cũ, liên kết tương thích, đọc cấu hình cũ hay mục "Chuyển tiếp". Mục mới "Khung và nội dung": đổi khung không đổi tên/nội dung riêng của dự án. Luật cũ (nhận/nhả qua nhánh) chỉ còn là lịch sử, không nằm trong repo này.
 
 ## 1. Mở phiên
-`kowork update` → `git config user.name` = `ME` (sai/trống ⇒ dừng, báo user) → `git status` sạch (lạ ⇒ dừng, hỏi user) → `git pull --ff-only` (lỗi ⇒ dừng, báo user; in **kowork CẢNH BÁO** ⇒ báo user ngay; repo **cách ly** ⇒ dừng việc, `kowork audit`, báo user — user quyết) → đọc `.kowork/STATE.md` + 3 mục cuối `LOG.md`.
+`kowork update` → `git config user.name` = `ME` (sai/trống ⇒ dừng, báo user) → `git status` sạch (lạ ⇒ dừng, hỏi user) → `git pull --ff-only` (lỗi ⇒ dừng, báo user; in **kowork CẢNH BÁO** ⇒ báo user ngay; repo **cách ly** ⇒ dừng việc, `kowork audit`, báo user — user quyết) → đọc `.kowork/STATE.md` + 3 mục cuối `LOG.md` (nghi bản đang đọc đã cũ giữa phiên ⇒ `kowork state`).
 
 ## 2. Mỗi việc một commit, push ngay
 **Trước khi bắt đầu mỗi việc** (cây sạch): `git pull --ff-only` — lấy việc bên kia vừa đẩy, ít xung đột (lỗi / CẢNH BÁO ⇒ như §1).

@@ -16,7 +16,6 @@
 #                               · repo git ⇒ áp kowork (giữ lịch sử, quét bí mật) · đã là kowork ⇒ đặt + kiểm.
 #                               Không --remote ⇒ chỉ ở máy. --remote <url> ⇒ origin + push (GitHub + token ⇒ tạo repo private);
 #                               remote có nội dung: cùng lịch sử ⇒ push tiếp, khác ⇒ dừng. --remote không URL ⇒ <--git-url>/<tên>.git
-#   kowork adopt [<thư-mục>] ["<mô tả>"]   = kowork new trong repo git có sẵn
 #   kowork join <url-git>       tham gia dự án có sẵn: clone vào thư mục dự án + hook + tên commit (chỉ cần quyền vào repo đó)
 #   kowork  (không tham số, đứng trong dự án đã clone — ở bất cứ đâu): máy chưa đặt cho dự án này ⇒ ĐẶT (hook, tên commit,
 #                               ký, ghi vào danh sách dự án của máy, in dòng khoá nếu chưa được thêm); rồi kowork check
@@ -525,7 +524,7 @@ for src, dst in extra.items():
 PY
 }
 
-# ---------- remote (new / adopt) ----------
+# ---------- remote (new) ----------
 # remote_prep <url> <repo có lịch sử | trống> <tên> <mô tả> <thư-mục người gõ> — kiểm TRƯỚC khi tạo gì:
 #   truy cập · GitHub + token ⇒ tạo repo private (có sẵn + private ⇒ dùng) · remote có nội dung:
 #   repo này đã chứa lịch sử đó ⇒ push tiếp; khác ⇒ dừng; thư mục mới ⇒ dừng, chỉ cách clone (kowork có sẵn / repo thường).
@@ -565,15 +564,7 @@ remote_push() {   # $1 repo — push main lần đầu; GitHub + token ⇒ bật
 }
 remote_same() { [ "$(git_effective_url "$1")" = "$(git_effective_url "$2")" ] || [ "$1" = "$2" ]; }
 
-# ---------- adopt: repo git có sẵn ----------
-cmd_adopt() {   # kowork adopt [<thư-mục>] ["<mô tả>"] — giữ cho quen tay; như kowork new trong repo git
-  load; cowork_validate || exit 1
-  same "$here" "$KOWORK_HOME" || { echo "kowork chưa cài vào $KOWORK_HOME ⇒ chạy: $here/kowork install"; exit 1; }
-  local dir="${1:-.}" r
-  r="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || { echo "$dir không phải repo git ⇒ kowork new $dir (tạo dự án mới ở đó)."; exit 1; }
-  same "$r" "$dir" || { echo "Chạy ở gốc repo: kowork adopt $r"; exit 1; }
-  adopt_repo "$r" "${2:-(điền mô tả một dòng)}" "" "$dir"
-}
+# ---------- áp kowork cho repo git có sẵn (gọi từ kowork new) ----------
 adopt_repo() {   # $1 gốc repo · $2 mô tả · $3 url remote (trống = giữ origin đang có) · $4 thư-mục người gõ
   local r="$1" desc="$2" url="$3" name br old
   name="$(basename "$r")"; [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Tên thư mục chỉ gồm chữ, số, . _ - : $name"; exit 1; }
@@ -1021,7 +1012,7 @@ case "$cmd" in
   update)  cmd_update ;;
   new)     cmd_new "$@" ;;
   join)    cmd_join "$@" ;;
-  adopt)   cmd_adopt "$@" ;;
+  adopt)   echo "Đã bỏ: dùng kowork new (đứng ở gốc repo git có sẵn: kowork new -m \"<mô tả>\")"; exit 2 ;;
   uninstall) cmd_uninstall "$@" ;;
   audit)   cmd_audit "$@" ;;
   signers) cmd_signers "$@" ;;

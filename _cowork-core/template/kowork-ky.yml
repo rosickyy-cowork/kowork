@@ -1,4 +1,4 @@
-# kowork — kiểm chữ ký commit sau mỗi lần push lên main (khung kowork; kowork signers init / new / adopt thêm vào).
+# kowork — kiểm chữ ký commit sau mỗi lần push lên main (khung kowork; kowork signers init / new thêm vào).
 # Commit không có chữ ký hợp lệ theo .kowork/allowed_signers ⇒ mở Issue (GitHub gửi thư cho người theo dõi repo).
 # Không chặn được push (gói miễn phí) — chỉ báo sớm. Máy đã cài kowork vẫn kiểm khi pull + kowork audit.
 name: kowork-ky

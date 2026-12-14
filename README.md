@@ -5,7 +5,7 @@ Repo này gồm **lệnh `kowork`** và thư mục luật **`_cowork-core/`**. M
 
 ```
 kowork/
-├── kowork              lệnh: install · config · update · new · adopt · join · check · audit · signers · uninstall · help
+├── kowork              lệnh: install · config · update · new · join · check · audit · signers · uninstall · help
 ├── lib/                code của lệnh
 └── _cowork-core/       luật + quy trình (dự án trỏ vào đây)
     ├── RULES.md            luật 6 điều: mở phiên, commit thẳng main, khoá, cấm, nhánh, hook
@@ -20,7 +20,7 @@ kowork/
 git clone https://github.com/rosickyy-cowork/kowork.git ~/.kowork      # repo công khai, không cần tài khoản
 ~/.kowork/kowork install --agent <tác-nhân>@<máy> --context <file|"chữ"> [--git-url <nơi-lưu-dự-án-mới>]
 ```
-- **Tối thiểu:** không cần tham số nào — thiếu `--agent` vẫn cài phần máy (kowork, lệnh, khoá ký, cấu hình) nhưng **chưa đặt gì cho dự án**; lệnh nào cần tên (`kowork` trong dự án, `new`, `join`, `adopt`, `signers`) sẽ báo và chỉ cách đặt: `kowork config --agent <tác-nhân>@<máy>`, hoặc thêm dòng `KOWORK_AGENT=<tác-nhân>@<máy>` vào `~/.config/kowork/config` rồi `kowork install`. Nên có: `--agent` + `--context`. `--git-url` và token chỉ cần khi máy **tạo** dự án; máy chỉ **tham gia** dự án có sẵn thì không (xem "Tham gia dự án").
+- **Tối thiểu:** không cần tham số nào — thiếu `--agent` vẫn cài phần máy (kowork, lệnh, khoá ký, cấu hình) nhưng **chưa đặt gì cho dự án**; lệnh nào cần tên (`kowork` trong dự án, `new`, `join`, `signers`) sẽ báo và chỉ cách đặt: `kowork config --agent <tác-nhân>@<máy>`, hoặc thêm dòng `KOWORK_AGENT=<tác-nhân>@<máy>` vào `~/.config/kowork/config` rồi `kowork install`. Nên có: `--agent` + `--context`. `--git-url` và token chỉ cần khi máy **tạo** dự án; máy chỉ **tham gia** dự án có sẵn thì không (xem "Tham gia dự án").
 - **Tên tác nhân** phải phân biệt được giữa mọi người cùng làm (nó nằm trong mỗi commit): vd `claude@may-cua-an`.
 - **Ngữ cảnh của máy**: **một file duy nhất** `~/.config/kowork/CONTEXT.md` (quyền 600) — mô tả bạn: ngôn ngữ, bí mật để đâu, việc phải hỏi, bản đồ máy, nơi đặt repo. Mẫu: `_cowork-core/CONTEXT.example.md`.
   - `--context <file>` hoặc `--context "<chữ>"` ⇒ **chép nội dung** vào file đó (không liên kết). Đường dẫn không tồn tại ⇒ báo lỗi, không coi là chữ.
@@ -45,7 +45,7 @@ git clone https://github.com/rosickyy-cowork/kowork.git ~/.kowork      # repo c�
 |---|---|
 | Chưa có / trống | `git init`, khung `.kowork/`, bật ký, commit đầu |
 | Có file, chưa là repo git | Như trên nhưng **chỉ commit khung**; file có sẵn để nguyên, chưa add (như `git init`); `.gitignore`/`.claude/CLAUDE.md` có sẵn chỉ được thêm dòng |
-| Repo git chưa có kowork | Áp kowork, giữ lịch sử (= `kowork adopt`, dưới) |
+| Repo git chưa có kowork | Áp kowork, giữ lịch sử (dưới) |
 | Đã là dự án kowork | Không tạo lại: đặt cho máy + kiểm (như gõ `kowork`); có `--remote` mà chưa có origin ⇒ thêm remote + push |
 | Nằm trong một repo git khác | Dừng |
 
@@ -66,7 +66,7 @@ git clone https://github.com/rosickyy-cowork/kowork.git ~/.kowork      # repo c�
 Push xong ⇒ **bảo vệ `main`** (cấm force-push + xoá): GitHub + token ⇒ tự bật ruleset `bao-ve-main` (gói miễn phí không hỗ trợ repo private ⇒ báo bỏ qua); máy chủ khác ⇒ in nhắc tự bật.
 
 ## Áp kowork cho repo có sẵn
-`kowork new` trong repo git (hoặc `kowork adopt [<thư-mục>] ["<mô tả>"]`, giữ cho quen tay) ⇒ thêm khung, **không đổi nội dung**:
+Đứng ở gốc repo, `kowork new [-m "<mô tả>"]` ⇒ thêm khung, **không đổi nội dung**:
 - Thêm `.kowork/` (5 file), `.hermes.md`; `.gitignore` / `.gitattributes` chỉ **thêm** dòng còn thiếu; `.claude/CLAUDE.md` có sẵn ⇒ thêm dòng import lên đầu. Đặt hook + tên commit, commit `[ME] áp kowork`, push nếu có remote.
 - Trước khi áp: quét bí mật trong **mọi** file đang có (repo cũ có thể đã chứa sẵn) — thấy ⇒ dừng, không ghi gì.
 - Dừng, không ghi gì khi: đã có `.kowork/`, còn `.cowork/`, có thay đổi chưa commit, không ở nhánh `main`, đã có `.hermes.md` riêng.
@@ -93,7 +93,7 @@ Cấu hình, công cụ, bản `~/.kowork` (sạch, hook), khoá ký, ngữ cả
 
 ## Ký commit — phát hiện người chưa cài kowork / làm giả
 - **Khoá:** `install` tạo khoá ký riêng của máy `~/.config/kowork/signing_key` (600) và đặt ký tự động cho mọi dự án (`commit.gpgsign`). Không cần làm gì thêm khi commit.
-- **Danh sách:** `.kowork/allowed_signers` trong dự án. `kowork new`/`adopt` tạo sẵn; dự án cũ: chủ dự án `kowork signers init`. Thành viên mới: `kowork join` in **dòng khoá** ⇒ gửi chủ dự án ⇒ chủ dự án `kowork signers add "<dòng>"` (bỏ: `remove <tác-nhân@máy>`). Xem: `kowork signers`.
+- **Danh sách:** `.kowork/allowed_signers` trong dự án. `kowork new` tạo sẵn; dự án cũ: chủ dự án `kowork signers init`. Thành viên mới: `kowork join` in **dòng khoá** ⇒ gửi chủ dự án ⇒ chủ dự án `kowork signers add "<dòng>"` (bỏ: `remove <tác-nhân@máy>`). Xem: `kowork signers`.
 - **Không làm giả được:** mỗi commit kiểm theo bản danh sách do commit **hợp lệ** ghi ⇒ người lạ tự thêm khoá: cả commit thêm lẫn mọi commit ký bằng khoá đó đều bị bắt. Ký bằng khoá của A mà đứng tên B ⇒ bắt (mạo tên).
 - **Kiểm lúc nào:** commit (không có khoá ⇒ chặn) · `pre-push` (commit không ký hợp lệ ⇒ **chặn** push) · `post-merge`/`post-rewrite` sau pull (commit người khác ⇒ **cảnh báo + cách ly**: commit mới bị chặn tới khi user xử lý) · `kowork`/`kowork audit` (cả lịch sử) · **GitHub Actions** (repo có remote GitHub: `.github/workflows/kowork-ky.yml` kiểm sau mỗi push, có commit lạ ⇒ mở Issue — nhớ **Watch** repo để nhận thư).
 - **Xử lý (user quyết):** `kowork audit --huy <mã>` = `git revert` + ghi `.kowork/da-xem` + LOG, commit, push · `kowork audit --da-xem <mã> "<lý do>"` = chấp nhận. Lịch sử giữ nguyên (không `--force`); commit có bí mật ⇒ **đổi bí mật** trước.

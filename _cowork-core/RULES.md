@@ -4,6 +4,7 @@ Dự án cowork = repo git có `.kowork/` (AGENTS · STATE · FACTS · TODO · L
 `ME` = `git config user.name` = `<tác-nhân>@<máy>`, đặt trong từng repo (`kowork install` đặt). Làm việc với user (bí mật, xoá, việc phải hỏi): theo ngữ cảnh của máy `~/.config/kowork/CONTEXT.md`.
 
 ## Thay đổi gần đây
+- 2026-12-14 — **pull trước mỗi việc**: RULES §2 — trước khi bắt đầu mỗi việc (cây sạch) `git pull --ff-only`, không chỉ lúc mở phiên. `kowork update` in dòng `GIT` cho dự án có commit mới trên máy chủ chưa kéo về / chưa push / sửa chưa commit.
 - 2026-12-13 — **`.kowork/` hay nội dung dự án**: `.kowork/` (kể cả `docs/`) = chỗ của tác nhân, user hiếm khi đọc — đề bài/yêu cầu ban đầu + bản tổng hợp, thứ tác nhân tự suy ra để làm việc. Thứ user cần đọc, nội dung làm việc của dự án, và điều user **yêu cầu ghi lại vào dự án** ⇒ ngoài `.kowork/` (chỗ ghi ở AGENTS "Nội dung dự án"), trừ khi user nói khác. Khuôn AGENTS có thêm dòng "Nội dung dự án".
 - 2026-12-13 — **`kowork new` như `git init`**: `kowork new [<thư-mục>] [-m "<mô tả>"] [--remote [<url>]]` — thư mục đang đứng / thư mục đó, đặt ở đâu cũng được, tên = tên thư mục. Có file ⇒ chỉ commit khung; repo git ⇒ áp kowork (= `adopt`); đã kowork ⇒ đặt + kiểm. Không `--remote` ⇒ chỉ ở máy (thêm sau bằng `kowork new --remote <url>`). Remote có nội dung: cùng lịch sử ⇒ push tiếp, khác / thư mục mới ⇒ dừng, chỉ cách. Bỏ cách gọi cũ `new <tên> "<mô tả>" [local|<url>]`.
 - 2026-12-13 — **cài không cần `--agent`**: thiếu tên tác nhân vẫn cài phần máy; dự án chưa đặt. Lệnh cần tên báo + hướng dẫn: `kowork config --agent <tác-nhân>@<máy>` hoặc sửa `~/.config/kowork/config` (`KOWORK_AGENT=…`) rồi `kowork install`. `kowork check` (chỉ đọc) vẫn chạy.
@@ -25,7 +26,8 @@ Dự án cowork = repo git có `.kowork/` (AGENTS · STATE · FACTS · TODO · L
 `kowork update` → `git config user.name` = `ME` (sai/trống ⇒ dừng, báo user) → `git status` sạch (lạ ⇒ dừng, hỏi user) → `git pull --ff-only` (lỗi ⇒ dừng, báo user; in **kowork CẢNH BÁO** ⇒ báo user ngay; repo **cách ly** ⇒ dừng việc, `kowork audit`, báo user — user quyết) → đọc `.kowork/STATE.md` + 3 mục cuối `LOG.md`.
 
 ## 2. Mỗi việc một commit, push ngay
-Kiểm bằng lệnh thật → STATE nếu đổi (Đang làm · Bước tiếp) → thêm 1 mục cuối LOG → `git add -A` → `git status --short` (chỉ file của việc này) → `git commit -m "[ME] <việc>"` → `git push` ngay, không gom.
+**Trước khi bắt đầu mỗi việc** (cây sạch): `git pull --ff-only` — lấy việc bên kia vừa đẩy, ít xung đột (lỗi / CẢNH BÁO ⇒ như §1).
+Làm xong: kiểm bằng lệnh thật → STATE nếu đổi (Đang làm · Bước tiếp) → thêm 1 mục cuối LOG → `git add -A` → `git status --short` (chỉ file của việc này) → `git commit -m "[ME] <việc>"` → `git push` ngay, không gom.
 - Push bị từ chối ⇒ `git pull --rebase`; xung đột ⇒ `git rebase --abort`, dừng, báo user.
 - LOG tự gộp (`.gitattributes`: `.kowork/LOG.md merge=union`) — mỗi mục một khối liền, cuối có dòng trống. STATE **không** tự gộp: hai bên cùng sửa phải xung đột.
 

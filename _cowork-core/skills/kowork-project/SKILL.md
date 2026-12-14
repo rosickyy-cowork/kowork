@@ -31,7 +31,7 @@ Luật: `~/.kowork/_cowork-core/RULES.md` (số = mục). Làm việc với user
 ```bash
 DE_BAI="<lời user nguyên văn>" kowork new <tên> -m "<mô tả>" --remote   # như git init, + remote (<--git-url>/<tên>.git)
 kowork new <tên> -m "<mô tả>"                                           # chỉ ở máy (thêm sau: kowork new --remote <url>)
-cd <repo-có-sẵn> && kowork new -m "<mô tả>"                             # repo git có sẵn: chỉ thêm khung (= adopt)
+cd <repo-có-sẵn> && kowork new -m "<mô tả>"                             # repo git có sẵn: chỉ thêm khung
 ```
 
 Không dựng khung bằng tay. Nơi lưu khác mặc định của máy ⇒ URL git đầy đủ (hỏi user nếu không rõ).

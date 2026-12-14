@@ -169,6 +169,13 @@ run_checks() {
     if [ ! -r "$KOWORK_GIT_KEY" ]; then bad "không đọc được khoá $KOWORK_GIT_KEY"
     else m="$(stat -c %a "$KOWORK_GIT_KEY")"; [ "$m" = 600 ] || [ "$m" = 400 ] && ok "khoá ssh $(tilde "$KOWORK_GIT_KEY") (quyền $m)" || bad "khoá ssh $KOWORK_GIT_KEY quyền $m (phải 600)"; fi
   fi
+  declare -gA PF=()   # fetch mọi dự án SONG SONG ngay từ đây (chạy trong lúc kiểm phần khác) — mạng là phần chậm nhất
+  if [ "$NO_AGENT" = 0 ]; then
+    while read -r r; do
+      [ -f "$r/.kowork/STATE.md" ] && git -C "$r" remote get-url origin >/dev/null 2>&1 || continue
+      timeout 20 bash -c '. "$1"; git_q "$2" fetch -q origin' _ "$here/lib/kowork-config.sh" "$r" >/dev/null 2>&1 & PF[$r]=$!
+    done < <(repo_list)
+  fi
   case "$KOWORK_GIT_URL" in
     "")    ok "không khai nơi lưu dự án mới — máy chỉ tham gia dự án có sẵn (kowork join <url-git>); kowork new --remote <url-git> thì ghi URL" ;;
     local) ok "dự án mới: local (không remote)" ;;
@@ -216,9 +223,11 @@ run_checks() {
     elif grep -qs '_cowork-core/CONTEXT.md' "$r/.claude/CLAUDE.md"; then bad "$t: .claude/CLAUDE.md đọc ngữ cảnh ở đường cũ ⇒ sửa thành @~/.config/kowork/CONTEXT.md, commit (RULES §2)"
     elif ! git -C "$r" check-attr merge -- .kowork/LOG.md | grep -q ': union$'; then warn "$t: thiếu .gitattributes '.kowork/LOG.md merge=union' (chép từ _cowork-core/template/gitattributes)"; fi
     if git -C "$r" remote get-url origin >/dev/null 2>&1; then
-      timeout 20 bash -c '. "$1"; git_q "$2" ls-remote -q origin HEAD' _ "$here/lib/kowork-config.sh" "$r" >/dev/null 2>&1 && ok "$t: remote vào được" || bad "$t: không vào được remote $(git -C "$r" remote get-url origin)"
-    else ok "$t: không remote (local)"; fi
+      if [ -n "${PF[$r]:-}" ]; then wait "${PF[$r]}"; else timeout 20 bash -c '. "$1"; git_q "$2" fetch -q origin' _ "$here/lib/kowork-config.sh" "$r" >/dev/null 2>&1; fi \
+        && { ok "$t: remote vào được"; git_news "$r" "$t"; } || bad "$t: không vào được remote $(git -C "$r" remote get-url origin)"
+    else ok "$t: không remote (local)"; git_news "$r" "$t"; fi
   done
+  wait
 
   echo "== Hook có chặn thật không"
   local tmp; tmp="$(mktemp -d)"
@@ -329,6 +338,16 @@ set_sign() {   # $1 repo · $2 nhãn · $3 lam — ký commit bằng khoá máy;
 }
 
 # ---------- danh sách dự án của máy ----------
+git_news() {   # $1 repo · $2 nhãn — sau fetch: commit mới chưa kéo về / chưa push / sửa chưa commit (dòng GIT, không tính lỗi)
+  local up b=0 a=0 m=()
+  up="$(git -C "$1" rev-parse -q --verify '@{u}' 2>/dev/null || git -C "$1" rev-parse -q --verify origin/main 2>/dev/null)"
+  if [ -n "$up" ]; then b="$(git -C "$1" rev-list --count "HEAD..$up")"; a="$(git -C "$1" rev-list --count "$up..HEAD")"; fi
+  [ "$b" -gt 0 ] && m+=("$b commit mới trên máy chủ chưa kéo về (git pull)")
+  [ "$a" -gt 0 ] && m+=("$a commit chưa push")
+  [ -n "$(git -C "$1" status --porcelain 2>/dev/null)" ] && m+=("có sửa chưa commit")
+  [ ${#m[@]} -gt 0 ] && { local j x; j="${m[0]}"; for x in "${m[@]:1}"; do j+=" · $x"; done; printf '  GIT   %s: %s\n' "$2" "$j"; }
+  return 0
+}
 repo_list() {   # đã ghi ∪ quét KOWORK_PROJECTS — đường dẫn thật, không trùng
   { [ -r "$KOWORK_REPOS" ] && grep -v '^#' "$KOWORK_REPOS"
     find -L "$KOWORK_PROJECTS" -maxdepth 3 \( -path '*/.kowork/STATE.md' -o -path '*/.cowork/STATE.md' \) 2>/dev/null | sed -E 's#/\.[ck]owork/STATE\.md$##'
@@ -442,7 +461,7 @@ cmd_update() {
     [ -n "$ch" ] && { echo "  Thay đổi luật (RULES 'Thay đổi gần đây') — đọc lại RULES:"; sed 's/^/    /' <<< "$ch"; }
   fi
   echo "== Kiểm lại máy (kowork doctor)"
-  local out rc=0; out="$("$K/kowork" doctor)"; grep -E '  (LỖI|CHÚ Ý)|Kết quả' <<< "$out"
+  local out rc=0; out="$("$K/kowork" doctor)"; grep -E '  (LỖI|CHÚ Ý|GIT )|Kết quả' <<< "$out"
   grep -q '  LỖI' <<< "$out" && rc=1
   if proj_root >/dev/null 2>&1; then echo "== Kiểm dự án đang đứng (kowork check)"; "$K/kowork" check || rc=1; fi
   exit $rc
@@ -819,7 +838,8 @@ cmd_check() {
   if [ -r "$KOWORK_CONFIG_FILE" ]; then load 2>/dev/null; repo_ready "$r" || echo "  CHÚ Ý máy này chưa đặt kowork cho dự án này (hook/ký) ⇒ cd $(tilde "$r") && kowork"; fi
   if git remote get-url origin >/dev/null 2>&1; then
     load 2>/dev/null
-    timeout 30 bash -c '. "$1"; git_q "$2" fetch -q origin' _ "$here/lib/kowork-config.sh" "$r" 2>/dev/null \
+    { [ -n "$(find "$(git rev-parse --git-dir)/FETCH_HEAD" -newermt '-30 seconds' 2>/dev/null)" ] \
+      || timeout 30 bash -c '. "$1"; git_q "$2" fetch -q origin' _ "$here/lib/kowork-config.sh" "$r" 2>/dev/null; } \
       || echo "  (không lấy được commit mới trên máy chủ — chỉ kiểm bản đang có ở máy)"
     up="$(git rev-parse -q --verify '@{u}' 2>/dev/null)" || up=""
   fi

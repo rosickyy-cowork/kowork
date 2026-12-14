@@ -958,7 +958,7 @@ cmd_config_show() {
 cmd_state() {   # $1 thư mục (mặc định: đang đứng) — STATE + 3 mục cuối LOG từ máy chủ, không đổi cây làm việc
   local d="${1:-.}" r ref src h up
   r="$(git -C "$d" rev-parse --show-toplevel 2>/dev/null)" || { echo "Không phải repo git: $d"; exit 2; }
-  [ -f "$r/.kowork/STATE.md" ] || { echo "$(tilde "$r"): chưa có .kowork/ (dùng: kowork adopt)"; exit 2; }
+  [ -f "$r/.kowork/STATE.md" ] || { echo "$(tilde "$r"): chưa có .kowork/ (áp kowork: cd vào đó, kowork new)"; exit 2; }
   up="$(git -C "$r" rev-parse -q --verify '@{u}' 2>/dev/null || git -C "$r" rev-parse -q --verify origin/main 2>/dev/null || true)"
   if [ -n "$up" ]; then
     if timeout 20 bash -c '. "$1"; git_q "$2" fetch -q origin' _ "$here/lib/kowork-config.sh" "$r" 2>/dev/null; then

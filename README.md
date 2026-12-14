@@ -85,6 +85,9 @@ Push xong ⇒ **bảo vệ `main`** (cấm force-push + xoá): GitHub + token �
 Đứng trong dự án gõ **`kowork`** (máy chưa đặt cho dự án ⇒ đặt trước, rồi kiểm) hoặc **`kowork check`** (chỉ kiểm); ở chỗ khác: `kowork check <đường-dẫn>`. Không phải dự án kowork ⇒ báo vậy; chưa bật ký ⇒ báo chưa kiểm được; đã bật ⇒ `fetch` rồi kiểm **mọi commit** từ mốc bật ký (cả commit trên máy chủ chưa kéo về): sạch ⇒ `OK` + số commit theo từng máy; có commit không đến từ máy đã cài kowork (không ký · khoá lạ · mạo tên) ⇒ LỖI kèm mã · ngày · tác giả · tiêu đề · lý do và lệnh xử lý. Mã thoát 0 = sạch. Không ghi gì.
 `kowork audit [<dự-án>]` = như `check` + thiết lập của dự án trên máy này (hook, tên commit, ký, cách ly) + xử lý (`--huy` / `--da-xem`).
 
+## Đọc STATE mới nhất — `kowork state [<dự-án>]`
+In STATE + 3 mục cuối LOG **từ máy chủ** (`git fetch` + `git show origin/main:…`), không đổi cây làm việc, không cần pull. Dùng giữa phiên khi nghi bản đang đọc đã cũ (bên kia vừa đẩy việc). Không fetch được ⇒ đọc bản đang có, báo CHÚ Ý.
+
 ## Kiểm máy — `kowork doctor`
 Cấu hình, công cụ, bản `~/.kowork` (sạch, hook), khoá ký, ngữ cảnh, truy cập máy chủ git, các repo cowork trên máy (hook, tên commit, ký, cách ly), tự thử hook chặn bí mật + kiểm chữ ký. Không ghi gì (`install` mới đặt). `kowork update` chạy `doctor`, đứng trong dự án thì chạy thêm `check`.
 

@@ -88,12 +88,12 @@ git_greeting_user() {
 }
 # Máy chủ (không user, không cổng) của URL ssh.
 git_url_host() { local t; t="$(git_ssh_target "$1")"; t="${t% *}"; echo "${t#*@}"; }
-# ~/.ssh/config mà ssh thật sự đọc (thư mục nhà trong passwd, không theo $HOME).
-SSH_CONFIG_FILE="${SSH_CONFIG_FILE:-$(getent passwd "$(id -un)" | cut -d: -f6)/.ssh/config}"
-# KOWORK_GIT_HOST có khối "Host" trong ~/.ssh/config không (không đọc Include).
+# KOWORK_GIT_HOST có phải tên đặt trong cấu hình ssh không. Hỏi chính ssh (ssh -G) nên hiểu cả Include, Match, Host có mẫu *:
+# có Host + HostName ⇒ ra tên máy khác; không có ⇒ ssh trả lại đúng tên đã hỏi (chữ thường).
 git_alias_ok() {
-  [ -n "${KOWORK_GIT_HOST:-}" ] && [ -r "$SSH_CONFIG_FILE" ] || return 1
-  awk -v h="$KOWORK_GIT_HOST" 'tolower($1)=="host"{for(i=2;i<=NF;i++) if($i==h) f=1} END{exit !f}' "$SSH_CONFIG_FILE"
+  [ -n "${KOWORK_GIT_HOST:-}" ] || return 1
+  local real; real="$(git_real_host "$KOWORK_GIT_HOST")"
+  [ -n "$real" ] && [ "$real" != "${KOWORK_GIT_HOST,,}" ]
 }
 # URL thật sẽ dùng: cùng máy chủ với KOWORK_GIT_URL + có Host KOWORK_GIT_HOST ⇒ thay máy chủ bằng Host đó.
 git_effective_url() {

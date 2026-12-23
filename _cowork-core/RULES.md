@@ -4,6 +4,7 @@ Dự án cowork = repo git có `.kowork/` (AGENTS · STATE · FACTS · TODO · L
 `ME` = `git config user.name` = `<tác-nhân>@<máy>`, đặt trong từng repo (`kowork install` đặt). Làm việc với user (bí mật, xoá, việc phải hỏi): theo ngữ cảnh của máy `~/.config/kowork/CONTEXT.md`.
 
 ## Thay đổi gần đây
+- 2026-12-23 — **`Host` của `KOWORK_GIT_HOST` nằm trong file `Include` cũng nhận**: kowork hỏi `ssh -G` thay vì tự đọc `~/.ssh/config` ⇒ tách cấu hình ssh ra nhiều file được. `Host` đó phải có `HostName`.
 - 2026-12-14 — **bỏ lệnh `kowork adopt`**: áp kowork cho repo git có sẵn ⇒ đứng ở gốc repo, `kowork new [-m "<mô tả>"] [--remote <url>]` (cùng việc: quét bí mật, thêm khung, giữ lịch sử). Gõ `kowork adopt` chỉ in hướng dẫn này (mã 2).
 - 2026-12-14 — **`kowork state`**: đọc STATE + 3 mục cuối LOG **từ máy chủ** (`git fetch` + `git show origin/main:…`) — không đổi cây làm việc, không cần pull. Dùng khi nghi bản đang đọc đã cũ.
 - 2026-12-14 — **pull trước mỗi việc**: RULES §2 — trước khi bắt đầu mỗi việc (cây sạch) `git pull --ff-only`, không chỉ lúc mở phiên. `kowork update` in dòng `GIT` cho dự án có commit mới trên máy chủ chưa kéo về / chưa push / sửa chưa commit.

@@ -2,6 +2,7 @@
 # File: ${KOWORK_CONFIG_FILE:-~/.config/kowork/config}, dạng KHOA=giá-trị (đọc từng dòng, KHÔNG source).
 # Ưu tiên: tham số dòng lệnh > biến môi trường > file > mặc định.
 #   KOWORK_AGENT          <tác-nhân>@<máy> — tên commit (bắt buộc)
+#   KOWORK_NAME           tên hiện trên commit (author)     — mặc định trống = KOWORK_AGENT. Committer luôn là KOWORK_AGENT (chữ ký so theo tên đó)
 #   KOWORK_EMAIL          email commit                      — mặc định <KOWORK_AGENT>.local
 #   KOWORK_PROJECTS       thư mục chứa dự án                — mặc định ~/projects
 #   KOWORK_GIT_URL        tiền tố nơi lưu dự án mới, hoặc "local". Vd: git@github.com:org · git@gitlab.com:nhom
@@ -11,7 +12,7 @@
 #   KOWORK_GIT_USER       tài khoản mong đợi khi ssh vào máy chủ git (lời chào); "*" = ai cũng được — mặc định trống
 #   KOWORK_GIT_KEY        khoá SSH riêng ⇒ đặt core.sshCommand, không cần ~/.ssh/config — mặc định trống (khoá mặc định của ssh)
 #   KOWORK_GIT_TOKEN_FILE file token để tự tạo repo (hiện hỗ trợ máy chủ GitHub) — mặc định trống
-KOWORK_KEYS="KOWORK_AGENT KOWORK_EMAIL KOWORK_PROJECTS KOWORK_GIT_URL KOWORK_GIT_HOST KOWORK_GIT_USER KOWORK_GIT_KEY KOWORK_GIT_TOKEN_FILE"
+KOWORK_KEYS="KOWORK_AGENT KOWORK_NAME KOWORK_EMAIL KOWORK_PROJECTS KOWORK_GIT_URL KOWORK_GIT_HOST KOWORK_GIT_USER KOWORK_GIT_KEY KOWORK_GIT_TOKEN_FILE"
 KOWORK_CONFIG_FILE="${KOWORK_CONFIG_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/kowork/config}"
 KOWORK_CTX="$HOME/.config/kowork/CONTEXT.md"   # ngữ cảnh của máy — FILE THẬT, đường CỐ ĐỊNH (CLAUDE.md của mọi dự án import); kowork install --context chép vào
 KOWORK_REPOS="$HOME/.config/kowork/repos"         # danh sách dự án kowork của máy (đường dẫn thật, mỗi dòng một) — ở đâu cũng được
@@ -35,7 +36,7 @@ cowork_load_config() {
   done
   [ -n "${KOWORK_PROJECTS:-}" ] || { KOWORK_PROJECTS="$HOME/projects"; KOWORK_SRC[KOWORK_PROJECTS]="mặc định"; }
   if [ -n "${KOWORK_AGENT:-}" ] && [ -z "${KOWORK_EMAIL:-}" ]; then KOWORK_EMAIL="$KOWORK_AGENT.local"; KOWORK_SRC[KOWORK_EMAIL]="mặc định"; fi
-  for k in KOWORK_AGENT KOWORK_EMAIL KOWORK_GIT_URL KOWORK_GIT_HOST KOWORK_GIT_USER KOWORK_GIT_KEY KOWORK_GIT_TOKEN_FILE; do printf -v "$k" '%s' "${!k:-}"; done
+  for k in KOWORK_AGENT KOWORK_NAME KOWORK_EMAIL KOWORK_GIT_URL KOWORK_GIT_HOST KOWORK_GIT_USER KOWORK_GIT_KEY KOWORK_GIT_TOKEN_FILE; do printf -v "$k" '%s' "${!k:-}"; done
   KOWORK_PROJECTS="${KOWORK_PROJECTS%/}"; KOWORK_GIT_URL="${KOWORK_GIT_URL%/}"
 }
 
@@ -52,6 +53,8 @@ cowork_validate() {
   local e=0
   if [ -z "${KOWORK_AGENT:-}" ]; then agent_help "Chưa có tên tác nhân"; e=1
   elif ! [[ "$KOWORK_AGENT" =~ ^[a-z0-9-]+@[a-z0-9-]+$ ]]; then agent_help "Tên tác nhân sai dạng: '$KOWORK_AGENT'"; e=1; fi
+  [[ "$KOWORK_NAME" == *[\<\>]* ]] && { echo "KOWORK_NAME sai: '$KOWORK_NAME' (không có dấu < >)"; e=1; }
+  [ -z "$KOWORK_EMAIL" ] || [[ "$KOWORK_EMAIL" =~ ^[^[:space:]\<\>@]+@[^[:space:]\<\>]+$ ]] || { echo "KOWORK_EMAIL sai: '$KOWORK_EMAIL' (vd ten@mien.com)"; e=1; }
   case "$KOWORK_GIT_URL" in ""|local|*://*|*@*:*|/*) ;; *) echo "KOWORK_GIT_URL sai: $KOWORK_GIT_URL (vd git@gitlab.com:nhom · ssh://git@host:2222/org · local)"; e=1 ;; esac
   return $e
 }

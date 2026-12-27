@@ -29,9 +29,9 @@ kw_scan_incoming() {
   local range="$1" c n=0 warn="" f r out sub au ky=0
   [ -n "$(git rev-list -1 HEAD -- "$KW_SIGNERS" 2>/dev/null)" ] && ky=1   # dự án đã bật ký ⇒ tên commit do kw_verify_range lo
   for c in $(git rev-list --no-merges "$range" 2>/dev/null); do
-    n=$((n+1)); sub="$(git log -1 --format=%s "$c")"; au="$(git log -1 --format=%an "$c")"
+    n=$((n+1)); sub="$(git log -1 --format=%s "$c")"; au="$(git log -1 --format=%cn "$c")"   # committer = tên tác nhân; author là tên hiện, đặt tuỳ ý (kowork config --name)
     [ "$ky" = 1 ] || { [[ "$sub" =~ ^\[[a-z0-9-]+@[a-z0-9-]+\] ]] && [[ "$au" =~ ^[a-z0-9-]+@[a-z0-9-]+$ ]]; } \
-      || warn+="  - ${c:0:7} (tác giả '$au'): không theo dạng [tác-nhân@máy] — người push có thể CHƯA cài kowork (không có hook chặn bí mật)"$'\n'
+      || warn+="  - ${c:0:7} (người commit '$au'): không theo dạng [tác-nhân@máy] — người push có thể CHƯA cài kowork (không có hook chặn bí mật)"$'\n'
     while IFS= read -r f; do
       [ -z "$f" ] && continue
       r="$(kw_path_reason "$f")"; [ -n "$r" ] && warn+="  - ${c:0:7}: $r: $f"$'\n'

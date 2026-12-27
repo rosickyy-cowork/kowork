@@ -22,13 +22,14 @@ git clone https://github.com/rosickyy-cowork/kowork.git ~/.kowork      # repo c�
 ```
 - **Tối thiểu:** không cần tham số nào — thiếu `--agent` vẫn cài phần máy (kowork, lệnh, khoá ký, cấu hình) nhưng **chưa đặt gì cho dự án**; lệnh nào cần tên (`kowork` trong dự án, `new`, `join`, `signers`) sẽ báo và chỉ cách đặt: `kowork config --agent <tác-nhân>@<máy>`, hoặc thêm dòng `KOWORK_AGENT=<tác-nhân>@<máy>` vào `~/.config/kowork/config` rồi `kowork install`. Nên có: `--agent` + `--context`. `--git-url` và token chỉ cần khi máy **tạo** dự án; máy chỉ **tham gia** dự án có sẵn thì không (xem "Tham gia dự án").
 - **Tên tác nhân** phải phân biệt được giữa mọi người cùng làm (nó nằm trong mỗi commit): vd `claude@may-cua-an`.
+- **Tên + email hiện trên commit** (tuỳ chọn): `kowork config --name "<tên>" --email <email>` ⇒ áp cho mọi dự án kowork của máy, cả dự án tạo sau; `-` ⇒ về mặc định (`<tác-nhân>@<máy>`, `<tác-nhân>@<máy>.local`). Chỉ đổi **tác giả** và email; **committer** luôn là `<tác-nhân>@<máy>` vì chữ ký so theo tên đó. Biến `GIT_AUTHOR_*`/`GIT_COMMITTER_*` và `author.*`/`committer.*` ở git global đè được cấu hình này ⇒ `kowork doctor` báo.
 - **Ngữ cảnh của máy**: **một file duy nhất** `~/.config/kowork/CONTEXT.md` (quyền 600) — mô tả bạn: ngôn ngữ, bí mật để đâu, việc phải hỏi, bản đồ máy, nơi đặt repo. Mẫu: `_cowork-core/CONTEXT.example.md`.
   - `--context <file>` hoặc `--context "<chữ>"` ⇒ **chép nội dung** vào file đó (không liên kết). Đường dẫn không tồn tại ⇒ báo lỗi, không coi là chữ.
   - File đã có nội dung khác ⇒ cảnh báo, in khác biệt, hỏi `Ghi đè? [y/N]`; không có terminal (tác nhân chạy) ⇒ không ghi, cần thêm `--yes`. Sửa tay file đó cũng được.
 - Clone chỗ khác cũng được: `install` tự cài vào **`~/.kowork`** (chỗ cố định mọi dự án trỏ tới), bản tải về xoá được.
 - `install` tạo: cấu hình `~/.config/kowork/config` (không bí mật) · lệnh `~/.local/bin/kowork` · hook + tên commit (+ khoá ssh) cho mọi repo cowork trong thư mục dự án · liên kết ngữ cảnh. Commit thử token giả phải bị hook chặn.
 - **Máy chủ git nào cũng được** — `--git-url` là tiền tố nơi lưu: `git@github.com:org` · `git@gitlab.com:nhom` · `ssh://git@host:2222/org` · `local`. Dự án `x` ⇒ `<tiền-tố>/x.git`.
-- Tuỳ chọn khác: `--git-host <Host>` (tên Host trong `~/.ssh/config` dùng thay máy chủ của `--git-url` — **chỉ khi máy có Host đó**, không có ⇒ dùng máy chủ trong URL) · `--git-user <tài-khoản>` (kiểm lời chào ssh) · `--git-key <khoá-ssh>` (dùng khi đi thẳng tới máy chủ trong URL: đặt `core.sshCommand`, **không cần `~/.ssh/config`**) · `--git-token-file <file>` (tự tạo repo — hiện máy chủ GitHub) · `--projects <thư-mục>` (chỗ mặc định cho `new`/`join`, mặc định `~/projects` — dự án ở chỗ khác vẫn dùng được: gõ `kowork` trong đó) · `--email`. Chạy lại bao nhiêu lần cũng được; không sudo, không đụng git global, không ghi đè tên tác nhân khác.
+- Tuỳ chọn khác: `--git-host <Host>` (tên Host trong `~/.ssh/config` dùng thay máy chủ của `--git-url` — **chỉ khi máy có Host đó**, không có ⇒ dùng máy chủ trong URL) · `--git-user <tài-khoản>` (kiểm lời chào ssh) · `--git-key <khoá-ssh>` (dùng khi đi thẳng tới máy chủ trong URL: đặt `core.sshCommand`, **không cần `~/.ssh/config`**) · `--git-token-file <file>` (tự tạo repo — hiện máy chủ GitHub) · `--projects <thư-mục>` (chỗ mặc định cho `new`/`join`, mặc định `~/projects` — dự án ở chỗ khác vẫn dùng được: gõ `kowork` trong đó). Chạy lại bao nhiêu lần cũng được; không sudo, không đụng git global, không ghi đè tên tác nhân khác.
 
 
 ## Xem / đổi thiết lập
@@ -116,7 +117,7 @@ Cấu hình, công cụ, bản `~/.kowork` (sạch, hook), khoá ký, ngữ cả
 
 ## Gỡ khỏi máy
 `kowork uninstall` — **chỉ liệt kê** những gì sẽ gỡ, rồi nhắc gõ `kowork uninstall --yes` để gỡ thật.
-- Gỡ: thiết lập kowork trong các repo ở thư mục dự án (`core.hooksPath`, `user.name`/`user.email` của tác nhân, `core.sshCommand` của khoá khai báo); liên kết skill trỏ vào `~/.kowork`; lệnh `~/.local/bin/kowork`; `~/.config/kowork/config`; `~/.kowork`.
+- Gỡ: thiết lập kowork trong các repo ở thư mục dự án (`core.hooksPath`, `user.name`/`user.email`/`author.name` do kowork đặt, `core.sshCommand` của khoá khai báo); liên kết skill trỏ vào `~/.kowork`; lệnh `~/.local/bin/kowork`; `~/.config/kowork/config`; `~/.kowork`.
 - **Giữ**: nội dung dự án (`.kowork/`, lịch sử git), ngữ cảnh `~/.config/kowork/CONTEXT.md` và khoá ký `~/.config/kowork/signing_key` — thêm `--all` để xoá cả hai (cài lại ⇒ khoá mới, chủ dự án phải thêm lại).
 - `~/.kowork` có sửa chưa commit / commit chưa push ⇒ dừng, không gỡ gì.
 ## Sửa luật

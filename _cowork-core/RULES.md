@@ -1,9 +1,10 @@
 # RULES — luật cowork
 
 Dự án cowork = repo git có `.kowork/` (AGENTS · STATE · FACTS · TODO · LOG). Nhiều tác nhân, nhiều máy, làm chung qua git.
-`ME` = `git config user.name` = `<tác-nhân>@<máy>`, đặt trong từng repo (`kowork install` đặt). Làm việc với user (bí mật, xoá, việc phải hỏi): theo ngữ cảnh của máy `~/.config/kowork/CONTEXT.md`.
+`ME` = `git config user.name` = `<tác-nhân>@<máy>`, đặt trong từng repo (`kowork install` đặt) = **committer**. Tên + email hiện trên commit (author) có thể khác: `kowork config --name … --email …`; không đổi `user.name`. Làm việc với user (bí mật, xoá, việc phải hỏi): theo ngữ cảnh của máy `~/.config/kowork/CONTEXT.md`.
 
 ## Thay đổi gần đây
+- 2026-12-27 — **tên + email hiện trên commit**: `kowork config --name "<tên>" --email <email>` (hoặc `KOWORK_NAME` / `KOWORK_EMAIL` trong `~/.config/kowork/config` rồi `kowork install`) ⇒ áp cho mọi dự án kowork của máy, cả dự án sau này; `-` = về mặc định. Chỉ đổi tác giả + email; committer vẫn là `<tác-nhân>@<máy>` vì chữ ký so theo tên đó ⇒ đừng đặt `GIT_COMMITTER_NAME`/`committer.name`. Trước đây `--email` không áp cho dự án đã có. `doctor` báo khi biến môi trường / git global đè.
 - 2026-12-23 — **`Host` của `KOWORK_GIT_HOST` nằm trong file `Include` cũng nhận**: kowork hỏi `ssh -G` thay vì tự đọc `~/.ssh/config` ⇒ tách cấu hình ssh ra nhiều file được. `Host` đó phải có `HostName`.
 - 2026-12-14 — **bỏ lệnh `kowork adopt`**: áp kowork cho repo git có sẵn ⇒ đứng ở gốc repo, `kowork new [-m "<mô tả>"] [--remote <url>]` (cùng việc: quét bí mật, thêm khung, giữ lịch sử). Gõ `kowork adopt` chỉ in hướng dẫn này (mã 2).
 - 2026-12-14 — **`kowork state`**: đọc STATE + 3 mục cuối LOG **từ máy chủ** (`git fetch` + `git show origin/main:…`) — không đổi cây làm việc, không cần pull. Dùng khi nghi bản đang đọc đã cũ.

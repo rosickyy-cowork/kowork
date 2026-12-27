@@ -33,7 +33,9 @@
 #   kowork uninstall [--yes] [--all]   gỡ khỏi máy: không --yes ⇒ chỉ liệt kê; --all ⇒ xoá cả ngữ cảnh
 #
 # TUỲ CHỌN install / config (ghi vào cấu hình; bỏ trống = giữ giá trị cũ)
-#   --agent <tác-nhân>@<máy> (bắt buộc lần đầu) · --email <email> · --projects <thư-mục> (mặc định ~/projects)
+#   --agent <tác-nhân>@<máy> (bắt buộc lần đầu) · --projects <thư-mục> (mặc định ~/projects)
+#   --name <tên> · --email <email>   tên + email hiện trên commit (tác giả), áp cho mọi dự án kowork của máy; "-" = về mặc định
+#                               (<tác-nhân>@<máy>). Người commit (committer) vẫn là <tác-nhân>@<máy> vì chữ ký so theo tên đó
 #   --context <file|"chữ">     ngữ cảnh của máy: CHÉP nội dung (file hoặc chữ) vào ~/.config/kowork/CONTEXT.md;
 #                               đã có nội dung khác ⇒ cảnh báo + hỏi ghi đè (không terminal ⇒ cần --yes)
 #   --yes                       đồng ý ghi đè ngữ cảnh không cần hỏi
@@ -67,6 +69,7 @@ parse_flags() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --agent) flag[KOWORK_AGENT]="${2:?}"; shift ;;          --email) flag[KOWORK_EMAIL]="${2:?}"; shift ;;
+      --name) flag[KOWORK_NAME]="${2:?}"; shift ;;
       --projects) flag[KOWORK_PROJECTS]="${2:?}"; shift ;;    --context) CTX_ARG="${2:?}"; shift ;;
       --git-host) flag[KOWORK_GIT_HOST]="${2:?}"; shift ;;   --yes) KOWORK_YES=1 ;;
       --git-url) flag[KOWORK_GIT_URL]="${2:?}"; shift ;;      --git-user) flag[KOWORK_GIT_USER]="${2:?}"; shift ;;
@@ -80,7 +83,13 @@ parse_flags() {
   done
   for k in "${!flag[@]}"; do printf -v "$k" '%s' "${flag[$k]}"; done
 }
-load() { cowork_load_config; local k; for k in "${!flag[@]}"; do KOWORK_SRC[$k]="tham số"; done; unset GIT_SSH_COMMAND; }
+NAME_BO=0   # 1 = vừa bỏ tên hiện trên commit (--name -)
+load() {
+  cowork_load_config; local k; for k in "${!flag[@]}"; do KOWORK_SRC[$k]="tham số"; done; unset GIT_SSH_COMMAND
+  [ "$KOWORK_NAME" = - ] && { KOWORK_NAME=""; NAME_BO=1; }
+  [ "$KOWORK_EMAIL" = - ] && KOWORK_EMAIL="${KOWORK_AGENT:+$KOWORK_AGENT.local}"
+  return 0
+}
 
 # ---------- cài vào ~/.kowork (khi đang chạy từ bản tải về ở chỗ khác) ----------
 self_install() {
@@ -312,12 +321,35 @@ set_name() {   # $1 repo · $2 nhãn · $3 lam — đặt tên commit nếu tr�
   elif [ -z "$n" ] && [ "$3" = 1 ]; then git -C "$1" config user.name "$KOWORK_AGENT"; git -C "$1" config user.email "$KOWORK_EMAIL"; sua "$2: user.name=$KOWORK_AGENT"
   elif [ -z "$n" ]; then bad "$2: chưa có user.name"
   else warn "$2: user.name=$n (không phải $KOWORK_AGENT) — không ghi đè"; fi
+  set_ident "$1" "$2" "$3"
+}
+email_khai() { [ "${KOWORK_SRC[KOWORK_EMAIL]:-mặc định}" != "mặc định" ]; }   # email do người dùng khai (không phải mặc định)
+ident_ready() {   # $1 repo — tên hiện + email đã đúng cấu hình máy chưa (không khai ⇒ không xét)
+  { [ -z "$KOWORK_NAME" ] || [ "$(git -C "$1" config --local author.name)" = "$KOWORK_NAME" ]; } \
+    && { ! email_khai || [ "$(git -C "$1" config --local user.email)" = "$KOWORK_EMAIL" ]; }
+}
+set_ident() {   # $1 repo · $2 nhãn · $3 lam — tên hiện trên commit (author.name) + email; committer (user.name) giữ tên tác nhân
+  [ -n "$KOWORK_AGENT" ] && [ "$(git -C "$1" config --local user.name)" = "$KOWORK_AGENT" ] || return 0   # repo của người/tác nhân khác ⇒ không đụng
+  if [ "$NAME_BO" = 1 ] && [ "$3" = 1 ] && git -C "$1" config --local --unset author.name 2>/dev/null; then sua "$2: bỏ tên hiện trên commit"; fi
+  if ! ident_ready "$1"; then
+    if [ "$3" = 1 ]; then
+      [ -n "$KOWORK_NAME" ] && git -C "$1" config author.name "$KOWORK_NAME"
+      email_khai && git -C "$1" config user.email "$KOWORK_EMAIL"
+      sua "$2: commit hiện tên ${KOWORK_NAME:-$KOWORK_AGENT} <$KOWORK_EMAIL>"
+    else bad "$2: tên/email hiện trên commit chưa theo cấu hình máy — kowork install"; return; fi
+  fi
+  # git thật sự dùng gì: biến GIT_AUTHOR_* / GIT_COMMITTER_* và author.* / committer.* ở cấu hình global đè được user.*
+  local a c; a="$(git -C "$1" var GIT_AUTHOR_IDENT 2>/dev/null)"; c="$(git -C "$1" var GIT_COMMITTER_IDENT 2>/dev/null)"; a="${a%>*}>"; c="${c%>*}>"
+  [ "${c% <*}" = "$KOWORK_AGENT" ] || bad "$2: committer là '${c% <*}', phải là $KOWORK_AGENT (không thì push bị từ chối) — bỏ GIT_COMMITTER_NAME / committer.name"
+  if { [ -n "$KOWORK_NAME" ] && [ "${a% <*}" != "$KOWORK_NAME" ]; } || { email_khai && { [ "${a##* }" != "<$KOWORK_EMAIL>" ] || [ "${c##* }" != "<$KOWORK_EMAIL>" ]; }; }; then
+    warn "$2: commit đang ra '$a', committer '$c' — khác cấu hình (${KOWORK_NAME:-$KOWORK_AGENT} <$KOWORK_EMAIL>): biến GIT_AUTHOR_*/GIT_COMMITTER_* hoặc author.*/committer.* ở git global đang đè"
+  elif [ -n "$KOWORK_NAME" ] || email_khai; then ok "$2: commit hiện tên $a"; fi
 }
 
 set_name_own() {   # $1 repo · $2 nhãn — clone máy này nhận làm: trống / tên cá nhân (không dạng x@y) ⇒ đặt tên tác nhân
   local n; n="$(git -C "$1" config --local user.name)"
   if [ -n "$n" ] && [ "$n" != "$KOWORK_AGENT" ] && ! [[ "$n" =~ ^[a-z0-9-]+@[a-z0-9-]+$ ]]; then   # ký bằng khoá máy phải đứng tên tác nhân
-    git -C "$1" config user.name "$KOWORK_AGENT"; git -C "$1" config user.email "$KOWORK_EMAIL"; sua "$2: user.name '$n' → $KOWORK_AGENT"
+    git -C "$1" config user.name "$KOWORK_AGENT"; git -C "$1" config user.email "$KOWORK_EMAIL"; sua "$2: user.name '$n' → $KOWORK_AGENT"; set_ident "$1" "$2" 1
   else set_name "$1" "$2" 1; fi
 }
 set_sign() {   # $1 repo · $2 nhãn · $3 lam — ký commit bằng khoá máy; dự án đã bật ký ⇒ báo khoá máy có trong danh sách chưa; cách ly
@@ -359,7 +391,7 @@ repo_unregister() { local p; p="$(realpath -m "$1")"; [ -f "$KOWORK_REPOS" ] || 
 repo_ready() {   # $1 repo — máy này đã đặt kowork cho nó chưa
   [ "$(git -C "$1" config --local core.hooksPath)" = "$HOOKS" ] && [ "$(git -C "$1" config --local user.name)" = "$KOWORK_AGENT" ] \
     && [ "$(git -C "$1" config --local --bool commit.gpgsign)" = true ] && [ "$(git -C "$1" config --local user.signingkey)" = "$KOWORK_SIGN_KEY" ] \
-    && grep -qxF "$(realpath -m "$1")" "$KOWORK_REPOS" 2>/dev/null
+    && ident_ready "$1" && grep -qxF "$(realpath -m "$1")" "$KOWORK_REPOS" 2>/dev/null
 }
 setup_repo() {   # $1 repo — đặt kowork cho clone CÓ SẴN (ở đâu cũng được), như join nhưng không clone
   local r="$1" t n; t="$(basename "$r")"
@@ -410,6 +442,7 @@ cmd_uninstall() {
     [ "$(git -C "$r" config --local core.hooksPath)" = "$HOOKS" ] && l+=(core.hooksPath)
     n="$(git -C "$r" config --local user.name)"; [ -n "$n" ] && [ "$n" = "$KOWORK_AGENT" ] && l+=(user.name)
     v="$(git -C "$r" config --local user.email)"; [ -n "$v" ] && [ "$v" = "$KOWORK_EMAIL" ] && l+=(user.email)
+    [ -n "$KOWORK_NAME" ] && [ "$(git -C "$r" config --local author.name)" = "$KOWORK_NAME" ] && l+=(author.name)
     [ -n "$KOWORK_GIT_KEY" ] && [ "$(git -C "$r" config --local core.sshCommand)" = "ssh -i $KOWORK_GIT_KEY -o IdentitiesOnly=yes" ] && l+=(core.sshCommand)
     [ "$(git -C "$r" config --local user.signingkey)" = "$KOWORK_SIGN_KEY" ] && l+=(user.signingkey gpg.format commit.gpgsign)
     [ ${#l[@]} -eq 0 ] && continue
@@ -668,6 +701,7 @@ cmd_new() {
   ln -sfn .kowork/AGENTS.md "$dest/.hermes.md"
   git -C "$dest" init -q -b main
   git -C "$dest" config user.name "$KOWORK_AGENT"; git -C "$dest" config user.email "$KOWORK_EMAIL"
+  set_ident "$dest" "$name" 1 | grep -E 'LỖI|CHÚ Ý'
   git -C "$dest" config core.hooksPath "$HOOKS"
   set_sign "$dest" "$name" 1 >/dev/null
   [ -n "$REMOTE" ] && { git -C "$dest" remote add origin "$REMOTE"; set_sshcmd "$dest" "$name" 1 >/dev/null; }

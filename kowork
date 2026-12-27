@@ -250,6 +250,7 @@ run_checks() {
     git -C "$tmp" rm -q --cached thu.txt; rm -f "$tmp/thu.txt"; mkdir -p "$tmp/.kowork"
     printf '%s namespaces="git" %s\n' t "$(cut -d' ' -f1,2 "$KOWORK_SIGN_KEY.pub")" > "$tmp/.kowork/allowed_signers"
     git -C "$tmp" config gpg.format ssh; git -C "$tmp" config user.signingkey "$KOWORK_SIGN_KEY"; git -C "$tmp" add -A
+    local -x GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t   # máy đặt sẵn biến này ⇒ không để lẫn vào phép thử
     git -C "$tmp" -c commit.gpgsign=true commit -qm ky >/dev/null 2>&1; git -C "$tmp" -c core.hooksPath=/dev/null commit -q --allow-empty -m khong-ky >/dev/null 2>&1
     k="$(cd "$tmp" && . "$CORE/hooks/kowork-scan.sh" && kw_verify_range HEAD HEAD | wc -l)"
     [ "$k" = 1 ] && ok "kiểm chữ ký: bắt đúng commit không ký" || bad "kiểm chữ ký KHÔNG chạy đúng trên máy này ($k) — báo user"
@@ -824,7 +825,8 @@ proj_commit() {   # $1 repo · $2 việc · $3 chi tiết — thêm mục LOG, c
   local r="$1"
   printf '### %s [%s] %s\n- %s\n\n' "$(date '+%F %H:%M')" "$KOWORK_AGENT" "$2" "$3" >> "$r/.kowork/LOG.md"
   git -C "$r" add -A && git -C "$r" status --short | sed 's/^/  /'
-  git -C "$r" commit -qm "[$KOWORK_AGENT] $2" || { echo "  LỖI   commit bị từ chối (xem trên) — báo user."; exit 1; }
+  local ten em; IFS='|' read -r ten em <<< "$(nguoi_commit "$r")"   # theo danh sách ký ở HEAD, kể cả khi máy đặt GIT_COMMITTER_*
+  GIT_COMMITTER_NAME="$ten" GIT_COMMITTER_EMAIL="${em:-$KOWORK_EMAIL}" git -C "$r" commit -qm "[$KOWORK_AGENT] $2" || { echo "  LỖI   commit bị từ chối (xem trên) — báo user."; exit 1; }
   echo "  Đã commit: $(git -C "$r" log -1 --format='%h %s')"
   sync_commit "$r"   # commit này vừa đổi danh sách ký ⇒ commit sau đứng tên mới
   if git -C "$r" remote get-url origin >/dev/null 2>&1; then

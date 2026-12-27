@@ -4,4 +4,5 @@
 git rev-parse -q --verify ORIG_HEAD >/dev/null || exit 0
 kw_scan_incoming "ORIG_HEAD..HEAD"
 kw_check_incoming HEAD "ORIG_HEAD..HEAD"
+kw_sync_committer
 exit 0

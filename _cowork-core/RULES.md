@@ -1,9 +1,10 @@
 # RULES — luật cowork
 
 Dự án cowork = repo git có `.kowork/` (AGENTS · STATE · FACTS · TODO · LOG). Nhiều tác nhân, nhiều máy, làm chung qua git.
-`ME` = `git config user.name` = `<tác-nhân>@<máy>`, đặt trong từng repo (`kowork install` đặt) = **committer**. Tên + email hiện trên commit (author) có thể khác: `kowork config --name … --email …`; không đổi `user.name`. Làm việc với user (bí mật, xoá, việc phải hỏi): theo ngữ cảnh của máy `~/.config/kowork/CONTEXT.md`.
+`ME` = `git config user.name` = `<tác-nhân>@<máy>`, đặt trong từng repo (`kowork install` đặt); dùng cho `[ME]` ở đầu tiêu đề, LOG, `owner:`. Tên + email trên commit (tác giả và người commit) có thể khác: `kowork config --name … --email …` rồi `kowork signers name`; không đổi `user.name`. Làm việc với user (bí mật, xoá, việc phải hỏi): theo ngữ cảnh của máy `~/.config/kowork/CONTEXT.md`.
 
 ## Thay đổi gần đây
+- 2026-12-27 — **người commit (committer) cũng đứng tên đã đăng ký**: `kowork config --name … --email …`, rồi trong mỗi dự án máy đó chạy `kowork signers name` ⇒ dòng khoá trong `.kowork/allowed_signers` thành `<tên> … <khoá> <tác-nhân>@<máy> <email>`; từ commit sau trên git chỉ hiện tên + email đó, sai là push bị chặn. `kowork` tự đặt `committer.name`/`committer.email` theo danh sách (đừng tự đặt). Dự án tạo mới có sẵn. Đầu tiêu đề vẫn `[<tác-nhân>@<máy>]`. Thay câu "committer vẫn là `<tác-nhân>@<máy>`" ở mục dưới.
 - 2026-12-27 — **tên + email hiện trên commit**: `kowork config --name "<tên>" --email <email>` (hoặc `KOWORK_NAME` / `KOWORK_EMAIL` trong `~/.config/kowork/config` rồi `kowork install`) ⇒ áp cho mọi dự án kowork của máy, cả dự án sau này; `-` = về mặc định. Chỉ đổi tác giả + email; committer vẫn là `<tác-nhân>@<máy>` vì chữ ký so theo tên đó ⇒ đừng đặt `GIT_COMMITTER_NAME`/`committer.name`. Trước đây `--email` không áp cho dự án đã có. `doctor` báo khi biến môi trường / git global đè.
 - 2026-12-23 — **`Host` của `KOWORK_GIT_HOST` nằm trong file `Include` cũng nhận**: kowork hỏi `ssh -G` thay vì tự đọc `~/.ssh/config` ⇒ tách cấu hình ssh ra nhiều file được. `Host` đó phải có `HostName`.
 - 2026-12-14 — **bỏ lệnh `kowork adopt`**: áp kowork cho repo git có sẵn ⇒ đứng ở gốc repo, `kowork new [-m "<mô tả>"] [--remote <url>]` (cùng việc: quét bí mật, thêm khung, giữ lịch sử). Gõ `kowork adopt` chỉ in hướng dẫn này (mã 2).
@@ -52,7 +53,7 @@ Không nhánh `work/…`, không `merge --no-ff`, không commit claim/release �
 ## 6. Hook
 `core.hooksPath` của từng repo cowork = `~/.kowork/_cowork-core/hooks` (`kowork install`/`new` đặt). Trỏ sai ⇒ git **không báo**, hook tắt im lặng ⇒ máy mới / nghi hook tắt ⇒ `kowork doctor`; đổi chỗ kowork ⇒ `kowork install` lại.
 Hook: `pre-commit` (bí mật · repo cách ly · chưa đặt ký) · `pre-push` (chữ ký) · `post-merge`/`post-rewrite` (commit vừa kéo về: bí mật + chữ ký ⇒ cảnh báo + cách ly).
-**Ký commit:** commit hợp lệ = ký bằng khoá có trong `.kowork/allowed_signers` *đáng tin* (bản do commit hợp lệ ghi) **và** tên ký = tên commit. Commit trước mốc bật ký không kiểm. Commit lạ đã vào lịch sử ⇒ không xoá được: user chọn huỷ (`git revert`) hoặc chấp nhận, ghi ở `.kowork/da-xem`; có bí mật ⇒ đổi bí mật trước.
+**Ký commit:** commit hợp lệ = ký bằng khoá có trong `.kowork/allowed_signers` *đáng tin* (bản do commit hợp lệ ghi) **và** tên ký = tên người commit (dòng khoá có email ⇒ email cũng phải khớp). Commit trước mốc bật ký không kiểm. Commit lạ đã vào lịch sử ⇒ không xoá được: user chọn huỷ (`git revert`) hoặc chấp nhận, ghi ở `.kowork/da-xem`; có bí mật ⇒ đổi bí mật trước.
 
 ---
 

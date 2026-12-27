@@ -54,12 +54,37 @@ kw_scan_incoming() {
 
 # ================= Ký commit =================
 # Mỗi máy có khoá ký riêng (~/.config/kowork/signing_key); mọi commit trong dự án tự ký (commit.gpgsign).
-# Danh sách chữ ký hợp lệ: .kowork/allowed_signers (dạng của git: "<tác-nhân@máy> namespaces="git" <khoá công khai>").
+# Danh sách chữ ký hợp lệ: .kowork/allowed_signers (dạng của git), mỗi dòng một khoá:
+#   <tác-nhân@máy> namespaces="git" <khoá công khai>
+#   <tên> namespaces="git" <khoá công khai> <tác-nhân@máy> <<email>>     máy đã đăng ký tên + email (kowork signers name)
+# Cột đầu = tên người commit (committer) phải đứng; có <email> ⇒ email người commit cũng phải khớp.
 # Mỗi commit được kiểm với danh sách ở COMMIT CHA (danh sách đã được tin) ⇒ người lạ không tự thêm mình được.
 # Mốc = commit đầu tiên thêm danh sách: commit trước mốc không kiểm; chính mốc kiểm theo danh sách của nó.
 # Commit đã được user xử lý (huỷ bằng revert / chấp nhận) ghi ở .kowork/da-xem ⇒ không báo lại.
 KW_SIGNERS=.kowork/allowed_signers
 KW_DAXEM=.kowork/da-xem
+
+# Người commit mà khoá của máy này phải đứng ở repo hiện tại ⇒ "<tên>|<email>" (email trống = không đòi): lấy từ dòng chứa
+# khoá trong danh sách ở HEAD (chưa có ở HEAD ⇒ file đang có). Khoá chưa có trong danh sách ⇒ $1 (đăng ký ở máy).
+# Khoá: KW_KEY (đường file, lệnh kowork truyền vào) hoặc user.signingkey của repo.
+kw_committer() {
+  local key l; key="$(cut -d' ' -f2 "${KW_KEY:-$(git config user.signingkey)}.pub" 2>/dev/null)"
+  l="$(git show "HEAD:$KW_SIGNERS" 2>/dev/null || cat "$(git rev-parse --show-toplevel)/$KW_SIGNERS" 2>/dev/null)"
+  l="$([ -n "$key" ] && awk -v k="$key" '!/^#/ && $4 == k { e = match($0, /<[^<>]+>$/) ? substr($0, RSTART + 1, RLENGTH - 2) : ""; print $1 "|" e; exit }' <<< "$l")"
+  printf '%s' "${l:-${1:-}}"
+}
+# Đặt committer.name / committer.email của clone này theo danh sách (gọi sau khi kéo về / commit đổi danh sách).
+# user.name luôn là tên tác nhân; user.email theo cấu hình máy.
+kw_sync_committer() {
+  local me ten em; me="$(git config --local user.name)"; [[ "$me" =~ ^[a-z0-9-]+@[a-z0-9-]+$ ]] || return 0
+  IFS='|' read -r ten em <<< "$(kw_committer "${1:-}")"; [ -n "$ten" ] || return 0
+  [ "$ten" = "$me" ] && ten=""
+  _kw_dat committer.name "$ten"; _kw_dat committer.email "$em"
+}
+_kw_dat() {   # $1 khoá cấu hình · $2 giá trị (trống ⇒ bỏ)
+  local cur; cur="$(git config --local "$1")"; [ "$cur" = "$2" ] && return 0
+  if [ -n "$2" ]; then git config --local "$1" "$2"; else git config --local --unset "$1"; fi
+}
 
 # kw_verify_range <tip> <đối số rev-list…> — in "<mã-đủ>\t<lý do>" cho mỗi commit KHÔNG hợp lệ; trả 1 nếu có.
 #   <tip>: commit lấy mốc + danh sách đã xem (thường HEAD / commit sắp push). Trả 2 nếu thiếu ssh-keygen.
@@ -104,14 +129,17 @@ _kw_list_for() {
 }
 # lý do commit $1 không hợp lệ ⇒ _KW_R (trống = hợp lệ); nhớ kết quả
 _kw_why() {
-  local c="$1" f st sg cn r
+  local c="$1" f st sg cn ce em r
   if [ -n "${_kw_ok[$c]+x}" ]; then _KW_R="${_kw_ok[$c]}"; return; fi
   _kw_list_for "$c"; f="$_KW_F"
   if [ -z "$f" ]; then r="không tìm được danh sách ký đáng tin trước commit này"
   else
-    IFS='|' read -r st sg cn < <(git -c gpg.ssh.allowedSignersFile="$f" log -1 --format='%G?|%GS|%cn' "$c" 2>/dev/null)
+    IFS='|' read -r st sg cn ce < <(git -c gpg.ssh.allowedSignersFile="$f" log -1 --format='%G?|%GS|%cn|%ce' "$c" 2>/dev/null)
     case "$st" in
-      G) [ "$sg" = "$cn" ] && r="" || r="ký bằng khoá của $sg nhưng commit đứng tên $cn (mạo tên)" ;;
+      G) em="$(awk -v p="$sg" '$1 == p && match($0, /<[^<>]+>$/) { print substr($0, RSTART + 1, RLENGTH - 2); exit }' "$f")"
+         if [ "$sg" != "$cn" ]; then r="ký bằng khoá của $sg nhưng commit đứng tên $cn (mạo tên)"
+         elif [ -n "$em" ] && [ "${em,,}" != "${ce,,}" ]; then r="email người commit là $ce, khác email đã đăng ký $em"
+         else r=""; fi ;;
       N) r="KHÔNG có chữ ký — người commit chưa cài kowork / sửa trên web / tắt ký" ;;
       B) r="chữ ký HỎNG — commit bị sửa sau khi ký" ;;
       *) r="khoá ký KHÔNG có trong danh sách đáng tin ($KW_SIGNERS) — người lạ, hoặc thành viên chưa được chủ dự án thêm khoá" ;;

@@ -29,13 +29,15 @@
 #   kowork audit --da-xem <mã> "<lý do>"   user quyết CHẤP NHẬN commit lạ (ghi .kowork/da-xem + LOG), commit + push
 #   kowork signers              xem danh sách khoá ký của dự án + dòng khoá của máy này (gửi chủ dự án)
 #   kowork signers init         bật ký commit cho dự án (chủ dự án, một lần): danh sách = khoá máy này (+ workflow GitHub)
+#   kowork signers name         đăng ký tên + email (kowork config --name/--email) của máy này vào danh sách ký của dự án ⇒ từ đó
+#                               commit chỉ hiện tên đó; danh sách giữ <tác-nhân>@<máy> đứng sau khoá để tra
 #   kowork signers add "<dòng>" | remove <tác-nhân@máy>   chủ dự án thêm / bỏ khoá thành viên
 #   kowork uninstall [--yes] [--all]   gỡ khỏi máy: không --yes ⇒ chỉ liệt kê; --all ⇒ xoá cả ngữ cảnh
 #
 # TUỲ CHỌN install / config (ghi vào cấu hình; bỏ trống = giữ giá trị cũ)
 #   --agent <tác-nhân>@<máy> (bắt buộc lần đầu) · --projects <thư-mục> (mặc định ~/projects)
-#   --name <tên> · --email <email>   tên + email hiện trên commit (tác giả), áp cho mọi dự án kowork của máy; "-" = về mặc định
-#                               (<tác-nhân>@<máy>). Người commit (committer) vẫn là <tác-nhân>@<máy> vì chữ ký so theo tên đó
+#   --name <tên> · --email <email>   tên + email trên commit, áp cho mọi dự án kowork của máy; "-" = về mặc định (<tác-nhân>@<máy>).
+#                               Tác giả đổi ngay; người commit (committer) đổi ở dự án đã đăng ký tên: kowork signers name
 #   --context <file|"chữ">     ngữ cảnh của máy: CHÉP nội dung (file hoặc chữ) vào ~/.config/kowork/CONTEXT.md;
 #                               đã có nội dung khác ⇒ cảnh báo + hỏi ghi đè (không terminal ⇒ cần --yes)
 #   --yes                       đồng ý ghi đè ngữ cảnh không cần hỏi
@@ -326,22 +328,34 @@ set_name() {   # $1 repo · $2 nhãn · $3 lam — đặt tên commit nếu tr�
 email_khai() { [ "${KOWORK_SRC[KOWORK_EMAIL]:-mặc định}" != "mặc định" ]; }   # email do người dùng khai (không phải mặc định)
 ident_ready() {   # $1 repo — tên hiện + email đã đúng cấu hình máy chưa (không khai ⇒ không xét)
   { [ -z "$KOWORK_NAME" ] || [ "$(git -C "$1" config --local author.name)" = "$KOWORK_NAME" ]; } \
-    && { ! email_khai || [ "$(git -C "$1" config --local user.email)" = "$KOWORK_EMAIL" ]; }
+    && { ! email_khai || [ "$(git -C "$1" config --local user.email)" = "$KOWORK_EMAIL" ]; } \
+    && { local c t; c="$(git -C "$1" config --local committer.name)"; t="$(nguoi_commit "$1")"; [ "${c:-$KOWORK_AGENT}|$(git -C "$1" config --local committer.email)" = "$t" ]; }
 }
-set_ident() {   # $1 repo · $2 nhãn · $3 lam — tên hiện trên commit (author.name) + email; committer (user.name) giữ tên tác nhân
+# Tên đăng ký vào danh sách ký: KOWORK_NAME nếu dùng được làm tên ký (một chữ liền, không dấu), không thì tên tác nhân
+name_ky_ok() { [[ "$KOWORK_NAME" =~ ^[A-Za-z0-9][][A-Za-z0-9._-]*$ ]]; }
+ten_ky() { if name_ky_ok; then echo "$KOWORK_NAME"; else echo "$KOWORK_AGENT"; fi; }
+nguoi_ky() { echo "$(ten_ky)|$(name_ky_ok && echo "$KOWORK_EMAIL")"; }
+nguoi_commit() { ( cd "$1" && . "$CORE/hooks/kowork-scan.sh" && KW_KEY="$KOWORK_SIGN_KEY" kw_committer "$(nguoi_ky)" ); }          # "<tên>|<email>" người commit phải đứng ở repo $1
+sync_commit() { ( cd "$1" && . "$CORE/hooks/kowork-scan.sh" && KW_KEY="$KOWORK_SIGN_KEY" kw_sync_committer "$(nguoi_ky)" ); }
+set_ident() {   # $1 repo · $2 nhãn · $3 lam — tên hiện trên commit (author.name) + email; committer.* theo danh sách ký; user.name giữ tên tác nhân
   [ -n "$KOWORK_AGENT" ] && [ "$(git -C "$1" config --local user.name)" = "$KOWORK_AGENT" ] || return 0   # repo của người/tác nhân khác ⇒ không đụng
   if [ "$NAME_BO" = 1 ] && [ "$3" = 1 ] && git -C "$1" config --local --unset author.name 2>/dev/null; then sua "$2: bỏ tên hiện trên commit"; fi
   if ! ident_ready "$1"; then
     if [ "$3" = 1 ]; then
       [ -n "$KOWORK_NAME" ] && git -C "$1" config author.name "$KOWORK_NAME"
       email_khai && git -C "$1" config user.email "$KOWORK_EMAIL"
+      sync_commit "$1"
       sua "$2: commit hiện tên ${KOWORK_NAME:-$KOWORK_AGENT} <$KOWORK_EMAIL>"
     else bad "$2: tên/email hiện trên commit chưa theo cấu hình máy — kowork install"; return; fi
   fi
   # git thật sự dùng gì: biến GIT_AUTHOR_* / GIT_COMMITTER_* và author.* / committer.* ở cấu hình global đè được user.*
-  local a c; a="$(git -C "$1" var GIT_AUTHOR_IDENT 2>/dev/null)"; c="$(git -C "$1" var GIT_COMMITTER_IDENT 2>/dev/null)"; a="${a%>*}>"; c="${c%>*}>"
-  [ "${c% <*}" = "$KOWORK_AGENT" ] || bad "$2: committer là '${c% <*}', phải là $KOWORK_AGENT (không thì push bị từ chối) — bỏ GIT_COMMITTER_NAME / committer.name"
-  if { [ -n "$KOWORK_NAME" ] && [ "${a% <*}" != "$KOWORK_NAME" ]; } || { email_khai && { [ "${a##* }" != "<$KOWORK_EMAIL>" ] || [ "${c##* }" != "<$KOWORK_EMAIL>" ]; }; }; then
+  local a c ten em; IFS='|' read -r ten em <<< "$(nguoi_commit "$1")"; a="$(git -C "$1" var GIT_AUTHOR_IDENT 2>/dev/null)"; c="$(git -C "$1" var GIT_COMMITTER_IDENT 2>/dev/null)"; a="${a%>*}>"; c="${c%>*}>"
+  [ "${c% <*}" = "$ten" ] || bad "$2: người commit là '${c% <*}', phải là $ten theo danh sách ký (không thì push bị từ chối) — bỏ GIT_COMMITTER_NAME / committer.name ở git global, rồi kowork install"
+  [ -z "$em" ] || [ "${c##* }" = "<$em>" ] || bad "$2: email người commit là ${c##* }, phải là <$em> theo danh sách ký (không thì push bị từ chối) — biến GIT_COMMITTER_EMAIL đang đè"
+  if [ -f "$1/.kowork/allowed_signers" ] && [ -r "$KOWORK_SIGN_KEY.pub" ] && grep -qF "$(cut -d' ' -f2 "$KOWORK_SIGN_KEY.pub")" "$1/.kowork/allowed_signers" \
+     && { [ "$ten" != "$(ten_ky)" ] || { name_ky_ok && ! grep -qxF "$(signer_line)" "$1/.kowork/allowed_signers"; }; }; then
+    warn "$2: danh sách ký chưa ghi đúng tên + email đã đăng ký ở máy (đang đứng tên $ten) ⇒ cd $(tilde "$1") && kowork signers name"; fi
+  if { [ -n "$KOWORK_NAME" ] && [ "${a% <*}" != "$KOWORK_NAME" ]; } || { email_khai && { [ "${a##* }" != "<$KOWORK_EMAIL>" ] || { [ -z "$em" ] && [ "${c##* }" != "<$KOWORK_EMAIL>" ]; }; }; }; then
     warn "$2: commit đang ra '$a', committer '$c' — khác cấu hình (${KOWORK_NAME:-$KOWORK_AGENT} <$KOWORK_EMAIL>): biến GIT_AUTHOR_*/GIT_COMMITTER_* hoặc author.*/committer.* ở git global đang đè"
   elif [ -n "$KOWORK_NAME" ] || email_khai; then ok "$2: commit hiện tên $a"; fi
 }
@@ -443,6 +457,7 @@ cmd_uninstall() {
     n="$(git -C "$r" config --local user.name)"; [ -n "$n" ] && [ "$n" = "$KOWORK_AGENT" ] && l+=(user.name)
     v="$(git -C "$r" config --local user.email)"; [ -n "$v" ] && [ "$v" = "$KOWORK_EMAIL" ] && l+=(user.email)
     [ -n "$KOWORK_NAME" ] && [ "$(git -C "$r" config --local author.name)" = "$KOWORK_NAME" ] && l+=(author.name)
+    [ -n "$n" ] && [ "$n" = "$KOWORK_AGENT" ] && for v in committer.name committer.email; do [ -n "$(git -C "$r" config --local $v)" ] && l+=($v); done
     [ -n "$KOWORK_GIT_KEY" ] && [ "$(git -C "$r" config --local core.sshCommand)" = "ssh -i $KOWORK_GIT_KEY -o IdentitiesOnly=yes" ] && l+=(core.sshCommand)
     [ "$(git -C "$r" config --local user.signingkey)" = "$KOWORK_SIGN_KEY" ] && l+=(user.signingkey gpg.format commit.gpgsign)
     [ ${#l[@]} -eq 0 ] && continue
@@ -775,7 +790,11 @@ _github_protect() {
 }
 
 # ---------- ký commit: dùng chung ----------
-signer_line() { printf '%s namespaces="git" %s\n' "$KOWORK_AGENT" "$(cut -d' ' -f1,2 "$KOWORK_SIGN_KEY.pub")"; }
+signer_line() {   # dòng khoá của máy này; đã đăng ký tên ⇒ <tên> … <khoá> <tác-nhân@máy> <<email>>
+  local k; k="$(cut -d' ' -f1,2 "$KOWORK_SIGN_KEY.pub")"
+  if name_ky_ok; then printf '%s namespaces="git" %s %s <%s>\n' "$KOWORK_NAME" "$k" "$KOWORK_AGENT" "$KOWORK_EMAIL"
+  else printf '%s namespaces="git" %s\n' "$KOWORK_AGENT" "$k"; fi
+}
 proj_root() {   # gốc dự án kowork chứa thư mục hiện tại; không phải ⇒ in lý do, trả 1
   local r; r="$(git rev-parse --show-toplevel 2>/dev/null)" && [ -f "$r/.kowork/STATE.md" ] || { echo "Không đứng trong dự án kowork (cần repo git có .kowork/STATE.md) — cd vào dự án rồi chạy lại."; return 1; }
   echo "$r"
@@ -793,7 +812,8 @@ kowork_public_url() {   # URL tải kowork cho máy ngoài (GitHub Actions): ssh
 }
 sign_files() {   # $1 repo — ghi .kowork/allowed_signers (khoá máy này) nếu chưa có; remote GitHub ⇒ thêm workflow kiểm chữ ký
   local r="$1"
-  [ -f "$r/.kowork/allowed_signers" ] || { signer_line > "$r/.kowork/allowed_signers"; sua "$(basename "$r"): bật ký commit (.kowork/allowed_signers: $KOWORK_AGENT)"; }
+  [ -f "$r/.kowork/allowed_signers" ] || { signer_line > "$r/.kowork/allowed_signers"; sua "$(basename "$r"): bật ký commit (.kowork/allowed_signers: $(ten_ky))"; }
+  sync_commit "$r"
   if is_github "$r" && [ ! -f "$r/.github/workflows/kowork-ky.yml" ]; then
     mkdir -p "$r/.github/workflows"
     sed "s|{{CORE_URL}}|$(kowork_public_url)|" "$CORE/template/kowork-ky.yml" > "$r/.github/workflows/kowork-ky.yml"
@@ -806,6 +826,7 @@ proj_commit() {   # $1 repo · $2 việc · $3 chi tiết — thêm mục LOG, c
   git -C "$r" add -A && git -C "$r" status --short | sed 's/^/  /'
   git -C "$r" commit -qm "[$KOWORK_AGENT] $2" || { echo "  LỖI   commit bị từ chối (xem trên) — báo user."; exit 1; }
   echo "  Đã commit: $(git -C "$r" log -1 --format='%h %s')"
+  sync_commit "$r"   # commit này vừa đổi danh sách ký ⇒ commit sau đứng tên mới
   if git -C "$r" remote get-url origin >/dev/null 2>&1; then
     git_q "$r" push -q && echo "  Đã push." || { echo "  CHƯA push được — git pull --rebase rồi git push (xung đột ⇒ báo user)."; exit 1; }
   fi
@@ -813,6 +834,7 @@ proj_commit() {   # $1 repo · $2 việc · $3 chi tiết — thêm mục LOG, c
 need_clean() { [ -z "$(git -C "$1" status --porcelain)" ] || { git -C "$1" status --short | head; echo "Có thay đổi chưa commit ⇒ commit/dọn trước (mỗi việc một commit)."; exit 1; }; }
 
 # ---------- signers ----------
+signer_has() { awk -v p="$2" '!/^#/ && ($1 == p || $5 == p) { t = 1 } END { exit !t }' "$1"; }   # $1 file · $2 tên hoặc tác-nhân@máy
 cmd_signers() {
   load; cowork_validate || exit 1
   local r; r="$(proj_root)" || exit 1
@@ -823,7 +845,7 @@ cmd_signers() {
       echo "== Khoá ký của $(basename "$r") ($(tilde "$f"))"
       if [ -f "$f" ]; then
         local p k; while read -r p k; do [ -n "$p" ] || continue
-          printf '  %-24s %s%s\n' "$p" "$(ssh-keygen -lf <(echo "$k") 2>/dev/null | awk '{print $2}')" "$(grep -qF "$(cut -d' ' -f2 "$KOWORK_SIGN_KEY.pub")" <<< "$k" && echo '   ← máy này')"
+          printf '  %-24s %s  %s%s\n' "$p" "$(ssh-keygen -lf <(echo "$k") 2>/dev/null | awk '{print $2}')" "$(cut -s -d' ' -f3- <<< "$k")" "$(grep -qF "$(cut -d' ' -f2 "$KOWORK_SIGN_KEY.pub")" <<< "$k" && echo '   ← máy này')"
         done < <(grep -v '^#' "$f" | sed 's/namespaces="git" //')
       else echo "  chưa bật ký commit — chủ dự án: kowork signers init"; fi
       echo "== Dòng khoá của máy này (khoá CÔNG KHAI — gửi chủ dự án để được thêm):"
@@ -836,19 +858,31 @@ cmd_signers() {
     add)
       local l="${1:-}" p k; [ -f "$f" ] || { echo "Chưa bật ký ⇒ kowork signers init trước."; exit 1; }
       read -r p k <<< "$(sed 's/namespaces="git" //' <<< "$l")"
-      [[ "$p" =~ ^[a-z0-9-]+@[a-z0-9-]+$ ]] && ssh-keygen -lf <(echo "$k") >/dev/null 2>&1 \
-        || { echo 'Dòng sai. Cần đúng dòng in bởi "kowork signers" trên máy kia: <tác-nhân@máy> namespaces="git" ssh-ed25519 AAAA…'; exit 1; }
-      grep -q "^$p " "$f" && { echo "$p đã có trong danh sách — đổi khoá: kowork signers remove $p rồi add lại."; exit 1; }
+      local ag; ag="$(cut -s -d' ' -f3 <<< "$k")"   # dòng có tên đăng ký: tác nhân đứng sau khoá
+      { [[ "$p" =~ ^[a-z0-9-]+@[a-z0-9-]+$ ]] || { [[ "$p" =~ ^[A-Za-z0-9][][A-Za-z0-9._-]*$ ]] && [[ "$k" =~ ^[^\ ]+\ [^\ ]+\ [a-z0-9-]+@[a-z0-9-]+\ \<[^\ \<\>]+\>$ ]]; }; } \
+        && ssh-keygen -lf <(echo "$k") >/dev/null 2>&1 \
+        || { echo 'Dòng sai. Cần đúng dòng in bởi "kowork signers" trên máy kia: <tác-nhân@máy> namespaces="git" ssh-ed25519 AAAA…  hoặc  <tên> namespaces="git" ssh-ed25519 AAAA… <tác-nhân@máy> <email>'; exit 1; }
+      { signer_has "$f" "$p" || { [ -n "$ag" ] && signer_has "$f" "$ag"; }; } && { echo "$p đã có trong danh sách — đổi khoá: kowork signers remove $p rồi add lại."; exit 1; }
       grep -qF "$(cut -d' ' -f2 <<< "$k")" "$f" && { echo "Khoá này đã có trong danh sách (tên khác)."; exit 1; }
       grep -qF "$(cut -d' ' -f2 "$KOWORK_SIGN_KEY.pub")" "$f" || echo "  CHÚ Ý máy này KHÔNG có trong danh sách ⇒ commit thêm khoá này sẽ bị báo là commit lạ (chỉ chủ dự án / thành viên được thêm người)."
       need_clean "$r"; printf '%s namespaces="git" %s\n' "$p" "$k" >> "$f"
       proj_commit "$r" "thêm khoá ký $p" "kowork signers add: $p $(ssh-keygen -lf <(echo "$k") | awk '{print $2}')" ;;
+    name)
+      [ -f "$f" ] || { echo "Chưa bật ký ⇒ kowork signers init trước."; exit 1; }
+      local key moi cu; key="$(cut -d' ' -f2 "$KOWORK_SIGN_KEY.pub")"; moi="$(signer_line)"; cu="$(grep -v '^#' "$f" | grep -F "$key")"
+      [ -z "$KOWORK_NAME" ] || name_ky_ok || { echo "Tên '$KOWORK_NAME' không dùng làm tên ký được (cần một chữ liền: A-Z a-z 0-9 . _ - [ ]) ⇒ kowork config --name <tên khác>"; exit 1; }
+      [ -n "$cu" ] || { echo "Khoá máy này chưa có trong danh sách ⇒ gửi chủ dự án dòng của: kowork signers"; exit 1; }
+      [ "$cu" = "$moi" ] && { sync_commit "$r"; echo "Đã đăng ký: $moi"; exit 0; }
+      grep -vF "$key" "$f" > "$f.khac"; if signer_has "$f.khac" "${moi%% *}"; then rm -f "$f.khac"; echo "Tên ${moi%% *} đã có máy khác dùng trong dự án này ⇒ mỗi máy một tên."; exit 1; fi; rm -f "$f.khac"
+      need_clean "$r"
+      K="$key" M="$moi" awk '!/^#/ && index($0, ENVIRON["K"]) { print ENVIRON["M"]; next } { print }' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+      proj_commit "$r" "đăng ký tên commit ${moi%% *}" "kowork signers name: máy $KOWORK_AGENT từ commit sau đứng tên ${moi%% *} <$KOWORK_EMAIL> (cùng khoá ký)." ;;
     remove)
-      local p="${1:-}"; [ -n "$p" ] && [ -f "$f" ] && grep -q "^$p " "$f" || { echo "Không có $p trong danh sách (kowork signers)."; exit 1; }
+      local p="${1:-}"; [ -n "$p" ] && [ -f "$f" ] && signer_has "$f" "$p" || { echo "Không có $p trong danh sách (kowork signers)."; exit 1; }
       [ "$(grep -vc '^#' "$f")" -gt 1 ] || { echo "Không bỏ khoá cuối cùng (mọi commit sau sẽ bị báo)."; exit 1; }
-      need_clean "$r"; sed -i "/^$p /d" "$f"
+      need_clean "$r"; awk -v p="$p" '/^#/ || !($1 == p || $5 == p)' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
       proj_commit "$r" "bỏ khoá ký $p" "kowork signers remove: commit mới ký bằng khoá $p từ nay bị báo là commit lạ." ;;
-    *) echo 'Dùng: kowork signers [init | add "<dòng>" | remove <tác-nhân@máy>]'; exit 2 ;;
+    *) echo 'Dùng: kowork signers [init | name | add "<dòng>" | remove <tác-nhân@máy>]'; exit 2 ;;
   esac
 }
 

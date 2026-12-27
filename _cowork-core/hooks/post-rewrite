@@ -8,4 +8,5 @@ base="$(git merge-base ORIG_HEAD "$up" 2>/dev/null)" || exit 0
 [ "$base" = "$up" ] && exit 0
 kw_scan_incoming "$base..$up"
 kw_check_incoming "$up" "$base..$up"
+kw_sync_committer
 exit 0

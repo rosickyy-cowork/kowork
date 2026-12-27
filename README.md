@@ -22,7 +22,7 @@ git clone https://github.com/rosickyy-cowork/kowork.git ~/.kowork      # repo c�
 ```
 - **Tối thiểu:** không cần tham số nào — thiếu `--agent` vẫn cài phần máy (kowork, lệnh, khoá ký, cấu hình) nhưng **chưa đặt gì cho dự án**; lệnh nào cần tên (`kowork` trong dự án, `new`, `join`, `signers`) sẽ báo và chỉ cách đặt: `kowork config --agent <tác-nhân>@<máy>`, hoặc thêm dòng `KOWORK_AGENT=<tác-nhân>@<máy>` vào `~/.config/kowork/config` rồi `kowork install`. Nên có: `--agent` + `--context`. `--git-url` và token chỉ cần khi máy **tạo** dự án; máy chỉ **tham gia** dự án có sẵn thì không (xem "Tham gia dự án").
 - **Tên tác nhân** phải phân biệt được giữa mọi người cùng làm (nó nằm trong mỗi commit): vd `claude@may-cua-an`.
-- **Tên + email hiện trên commit** (tuỳ chọn): `kowork config --name "<tên>" --email <email>` ⇒ áp cho mọi dự án kowork của máy, cả dự án tạo sau; `-` ⇒ về mặc định (`<tác-nhân>@<máy>`, `<tác-nhân>@<máy>.local`). Chỉ đổi **tác giả** và email; **committer** luôn là `<tác-nhân>@<máy>` vì chữ ký so theo tên đó. Biến `GIT_AUTHOR_*`/`GIT_COMMITTER_*` và `author.*`/`committer.*` ở git global đè được cấu hình này ⇒ `kowork doctor` báo.
+- **Tên + email hiện trên commit** (tuỳ chọn): `kowork config --name "<tên>" --email <email>` ⇒ áp cho mọi dự án kowork của máy, cả dự án tạo sau; `-` ⇒ về mặc định (`<tác-nhân>@<máy>`, `<tác-nhân>@<máy>.local`). Dự án tạo sau: cả **tác giả** lẫn **người commit** (committer) đứng tên đó. Dự án đã có: tác giả đổi ngay, người commit đổi khi máy đó chạy `kowork signers name` trong dự án — lệnh ghi bảng khớp vào danh sách ký (`<tên> … <khoá> <tác-nhân>@<máy> <email>`), từ đó sai tên hoặc email là push bị chặn. Tên dùng cho người commit phải là một chữ liền không dấu; tên khác chỉ hiện ở tác giả. Biến `GIT_AUTHOR_*`/`GIT_COMMITTER_*` và `author.*`/`committer.*` ở git global đè được cấu hình này ⇒ `kowork doctor` báo.
 - **Ngữ cảnh của máy**: **một file duy nhất** `~/.config/kowork/CONTEXT.md` (quyền 600) — mô tả bạn: ngôn ngữ, bí mật để đâu, việc phải hỏi, bản đồ máy, nơi đặt repo. Mẫu: `_cowork-core/CONTEXT.example.md`.
   - `--context <file>` hoặc `--context "<chữ>"` ⇒ **chép nội dung** vào file đó (không liên kết). Đường dẫn không tồn tại ⇒ báo lỗi, không coi là chữ.
   - File đã có nội dung khác ⇒ cảnh báo, in khác biệt, hỏi `Ghi đè? [y/N]`; không có terminal (tác nhân chạy) ⇒ không ghi, cần thêm `--yes`. Sửa tay file đó cũng được.
@@ -94,7 +94,7 @@ Cấu hình, công cụ, bản `~/.kowork` (sạch, hook), khoá ký, ngữ cả
 
 ## Ký commit — phát hiện người chưa cài kowork / làm giả
 - **Khoá:** `install` tạo khoá ký riêng của máy `~/.config/kowork/signing_key` (600) và đặt ký tự động cho mọi dự án (`commit.gpgsign`). Không cần làm gì thêm khi commit.
-- **Danh sách:** `.kowork/allowed_signers` trong dự án. `kowork new` tạo sẵn; dự án cũ: chủ dự án `kowork signers init`. Thành viên mới: `kowork join` in **dòng khoá** ⇒ gửi chủ dự án ⇒ chủ dự án `kowork signers add "<dòng>"` (bỏ: `remove <tác-nhân@máy>`). Xem: `kowork signers`.
+- **Danh sách:** `.kowork/allowed_signers` trong dự án. `kowork new` tạo sẵn; dự án cũ: chủ dự án `kowork signers init`. Thành viên mới: `kowork join` in **dòng khoá** ⇒ gửi chủ dự án ⇒ chủ dự án `kowork signers add "<dòng>"` (bỏ: `remove <tác-nhân@máy>`). Xem: `kowork signers`. Đăng ký tên + email của máy: `kowork signers name`.
 - **Không làm giả được:** mỗi commit kiểm theo bản danh sách do commit **hợp lệ** ghi ⇒ người lạ tự thêm khoá: cả commit thêm lẫn mọi commit ký bằng khoá đó đều bị bắt. Ký bằng khoá của A mà đứng tên B ⇒ bắt (mạo tên).
 - **Kiểm lúc nào:** commit (không có khoá ⇒ chặn) · `pre-push` (commit không ký hợp lệ ⇒ **chặn** push) · `post-merge`/`post-rewrite` sau pull (commit người khác ⇒ **cảnh báo + cách ly**: commit mới bị chặn tới khi user xử lý) · `kowork`/`kowork audit` (cả lịch sử) · **GitHub Actions** (repo có remote GitHub: `.github/workflows/kowork-ky.yml` kiểm sau mỗi push, có commit lạ ⇒ mở Issue — nhớ **Watch** repo để nhận thư).
 - **Xử lý (user quyết):** `kowork audit --huy <mã>` = `git revert` + ghi `.kowork/da-xem` + LOG, commit, push · `kowork audit --da-xem <mã> "<lý do>"` = chấp nhận. Lịch sử giữ nguyên (không `--force`); commit có bí mật ⇒ **đổi bí mật** trước.
@@ -117,7 +117,7 @@ Cấu hình, công cụ, bản `~/.kowork` (sạch, hook), khoá ký, ngữ cả
 
 ## Gỡ khỏi máy
 `kowork uninstall` — **chỉ liệt kê** những gì sẽ gỡ, rồi nhắc gõ `kowork uninstall --yes` để gỡ thật.
-- Gỡ: thiết lập kowork trong các repo ở thư mục dự án (`core.hooksPath`, `user.name`/`user.email`/`author.name` do kowork đặt, `core.sshCommand` của khoá khai báo); liên kết skill trỏ vào `~/.kowork`; lệnh `~/.local/bin/kowork`; `~/.config/kowork/config`; `~/.kowork`.
+- Gỡ: thiết lập kowork trong các repo ở thư mục dự án (`core.hooksPath`, `user.name`/`user.email`/`author.name`/`committer.*` do kowork đặt, `core.sshCommand` của khoá khai báo); liên kết skill trỏ vào `~/.kowork`; lệnh `~/.local/bin/kowork`; `~/.config/kowork/config`; `~/.kowork`.
 - **Giữ**: nội dung dự án (`.kowork/`, lịch sử git), ngữ cảnh `~/.config/kowork/CONTEXT.md` và khoá ký `~/.config/kowork/signing_key` — thêm `--all` để xoá cả hai (cài lại ⇒ khoá mới, chủ dự án phải thêm lại).
 - `~/.kowork` có sửa chưa commit / commit chưa push ⇒ dừng, không gỡ gì.
 ## Sửa luật

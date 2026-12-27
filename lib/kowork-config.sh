@@ -2,7 +2,7 @@
 # File: ${KOWORK_CONFIG_FILE:-~/.config/kowork/config}, dạng KHOA=giá-trị (đọc từng dòng, KHÔNG source).
 # Ưu tiên: tham số dòng lệnh > biến môi trường > file > mặc định.
 #   KOWORK_AGENT          <tác-nhân>@<máy> — tên commit (bắt buộc)
-#   KOWORK_NAME           tên hiện trên commit (author)     — mặc định trống = KOWORK_AGENT. Committer luôn là KOWORK_AGENT (chữ ký so theo tên đó)
+#   KOWORK_NAME           tên trên commit                   — mặc định trống = KOWORK_AGENT. Committer theo danh sách ký (kowork signers name)
 #   KOWORK_EMAIL          email commit                      — mặc định <KOWORK_AGENT>.local
 #   KOWORK_PROJECTS       thư mục chứa dự án                — mặc định ~/projects
 #   KOWORK_GIT_URL        tiền tố nơi lưu dự án mới, hoặc "local". Vd: git@github.com:org · git@gitlab.com:nhom
